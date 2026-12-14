@@ -84,12 +84,33 @@ task, lọc tháng theo múi giờ, và tính mean theo criterion trước khi t
 Sàng lọc của M2 nhận quan sát có cấu trúc. Sáu AP tự động có trạng thái `UNKNOWN`
 khi chưa có đầu vào phù hợp. Finding bắt đầu ở `CANDIDATE` và chỉ chuyển trạng thái
 qua review có người thực hiện. AP08, AP09 và AP11 thuộc cổng bảo mật; AP11 cũng thuộc
-cổng kỹ thuật. Các cổng này độc lập với điểm. Pipeline gọi model, lưu kết quả và
-đọc dữ liệu cho các lệnh `evaluate` hoặc `profile` thuộc giai đoạn sau.
+cổng kỹ thuật. Các cổng này độc lập với điểm.
 
 ```powershell
 uv run pytest tests/test_m2_evaluation.py --no-cov
 ```
+
+### Chạy đánh giá offline (M3)
+
+Chuẩn bị một fixture và chạy pipeline S00–S11 từ thư mục gốc.
+
+```powershell
+uv run seacf prepare --input docs/description/v1/synthetic_regression_cases.jsonl --task reg-001
+$run = uv run seacf evaluate --task reg-001 --provider fake --select | ConvertFrom-Json
+uv run seacf export --run $run.run_id --format json
+uv run seacf profile --config-fingerprint $run.config_fingerprint --period all-time
+```
+
+Provider fake mặc định trả kết quả abstain để kiểm tra luồng. Kết quả có điểm, phản chứng
+và các lỗi provider được thử bằng kịch bản giả lập trong `tests/test_m3_orchestration.py`.
+Task cá nhân phải có phê duyệt M1 cho revision hiện hành. `--dry-run` chỉ xuất metadata
+projection. `--config` nhận giới hạn JSON như `request_timeout`, `run_timeout`,
+`max_attempts` và `max_run_tokens`. Ước lượng ngân sách fake dùng số byte UTF-8.
+
+Workspace lưu manifest, attempt và output đã kiểm. Chỉ run có commit và checksum hợp lệ
+được export hoặc chọn. JSON/JSONL giữ chi tiết bằng chứng đã che; CSV/Markdown xuất bảng
+rating. `seacf delete --task TASK_ID --confirm` xóa revision, run và lựa chọn trong
+workspace. Bản export ra ngoài workspace cần quản lý riêng.
 
 ## Chạy local
 

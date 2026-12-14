@@ -140,12 +140,68 @@ class TaskWorkspace:
         path = _safe_path(self._journal)
         return _read(path, _Reviews) if path.exists() else _Reviews()
 
+    def _ensure_live(self, task_key: str) -> None:
+        marker = _safe_path(self._root / "deleted-tasks" / f"{task_key}.json")
+        if marker.is_file():
+            raise TaskError("SOURCE_MISMATCH", "Task was deleted from this workspace.")
+
+    def _revisions_for_task(
+        self,
+        task_id: str,
+        revision_id: str | None,
+    ) -> list[PreparedRevision]:
+        if revision_id is not None:
+            return [self._find(revision_id)]
+
+        matches: list[PreparedRevision] = []
+        for index, path in enumerate(self._tasks.glob("*.json")):
+            if index >= MAX_REVISIONS:
+                raise _storage_error()
+            record = self._find(path.stem)
+            if record.snapshot.content.task.task_id == task_id:
+                matches.append(record)
+        return matches
+
+    def load_for_evaluation(
+        self,
+        task_id: str,
+        revision_id: str | None = None,
+    ) -> tuple[PreparedRevision, Approval | None]:
+        """Resolve one eligible revision, with its current approval for personal data."""
+        matches = self._revisions_for_task(task_id, revision_id)
+        reviews = self._reviews()
+        matches = [record for record in matches if record.snapshot.content.task.task_id == task_id]
+        if not matches:
+            raise TaskError("SOURCE_MISMATCH", "Prepared task was not found.")
+        selected = [
+            record
+            for record in matches
+            if reviews.selected.get(record.snapshot.task_key) == record.snapshot.task_revision_id
+        ]
+        if revision_id is None and selected:
+            matches = selected
+        if len(matches) != 1:
+            raise TaskError("INPUT_INVALID", "Task has several revisions; provide --revision.")
+        record = matches[0]
+        snapshot = record.snapshot
+        self._ensure_live(snapshot.task_key)
+        if snapshot.content.task.synthetic:
+            return record, None
+        if not selected:
+            raise TaskError(
+                "APPROVAL_REQUIRED", "Current task revision requires approval.", exit_code=3
+            )
+        return self._selected(
+            snapshot.task_key, snapshot.task_revision_id, reviews
+        ), reviews.approvals[snapshot.task_revision_id]
+
     def save(self, snapshot: TaskSnapshot, alias_map: AliasMap) -> tuple[PreparedRevision, bool]:
         """Deduplicate an exact snapshot, including imports with a different source task ID."""
         proposed = PreparedRevision(snapshot=snapshot, alias_map=alias_map)
         _validate_revision(proposed, snapshot.task_revision_id)
         try:
             with self._lock:
+                self._ensure_live(snapshot.task_key)
                 for index, path in enumerate(self._tasks.glob("*.json")):
                     if index >= MAX_REVISIONS:
                         raise _storage_error()
@@ -171,6 +227,7 @@ class TaskWorkspace:
     def require_approved(self, revision_id: str) -> PreparedRevision:
         """Return only the currently selected, hash-bound human-approved revision."""
         revision = self._find(revision_id)
+        self._ensure_live(revision.snapshot.task_key)
         reviews = self._reviews()
         if reviews.selected.get(revision.snapshot.task_key) != revision_id:
             raise TaskError(
@@ -197,6 +254,7 @@ class TaskWorkspace:
             with self._lock:
                 revision = self._find(revision_id)
                 snapshot = revision.snapshot
+                self._ensure_live(snapshot.task_key)
                 if (
                     snapshot.content.task.task_id != task_id
                     or snapshot.snapshot_hash != snapshot_hash

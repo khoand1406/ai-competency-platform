@@ -27,7 +27,7 @@ class AcceptedRating:
     review_required: bool
 
 
-def _check_applicability(
+def validate_applicability(
     task: TaskSnapshot,
     framework: FrameworkSnapshot,
     decisions: tuple[ApplicabilityDecision, ...],
@@ -117,7 +117,7 @@ def validate_ratings(
     batch: EvidenceBatch,
     verdicts: dict[str, SemanticVerdict],
 ) -> tuple[AcceptedRating, ...]:
-    by_decision = _check_applicability(task, framework, decisions, aliases)
+    by_decision = validate_applicability(task, framework, decisions, aliases)
     by_id = {row.criterion_id: row for row in ratings}
     if len(by_id) != len(ratings) or by_id.keys() != by_decision.keys():
         raise EvaluationError(

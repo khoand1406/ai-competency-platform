@@ -10,6 +10,7 @@ from platform_core.task.models import Alias, AliasMap, Message, TaskSnapshot
 from platform_core.task.prepare import digest, snapshot_digest
 
 _AP09_PLACEHOLDERS = frozenset({"[REDACTED:CREDENTIAL]", "<TOKEN>", "<SECRET>", "[REDACTED]"})
+_SEMANTIC_CONTRACT_ERROR = "Semantic verdict violates the evidence contract."
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +180,50 @@ def validate_evidence(
     return EvidenceBatch(run, tuple(result.values()))
 
 
+def _validate_counterevidence(
+    items: dict[str, ResolvedEvidence],
+    evidence_id: str,
+    proposal: EvidenceProposal,
+    counter_ids: tuple[str, ...],
+) -> None:
+    for counter_id in counter_ids:
+        other = items.get(counter_id)
+        if (
+            other is None
+            or counter_id == evidence_id
+            or other.proposal.criterion_id != proposal.criterion_id
+            or other.proposal.anti_pattern_id != proposal.anti_pattern_id
+            or (other.proposal.polarity == proposal.polarity and proposal.polarity != "CONTEXT")
+        ):
+            raise EvaluationError(
+                "INVALID_REFERENCE", "Invalid semantic counterevidence reference."
+            )
+
+
+def _validate_verdict_contract(
+    verdict: SemanticVerdict,
+    proposal: EvidenceProposal,
+    framework: FrameworkSnapshot,
+) -> None:
+    if verdict.attribution == "USER_BEHAVIOR" and proposal.polarity == "CONTEXT":
+        raise EvaluationError("RATING_CONTRACT_INVALID", _SEMANTIC_CONTRACT_ERROR)
+    if verdict.material_negative and (
+        proposal.polarity != "NEGATIVE"
+        or verdict.claim_support != "SUPPORTED"
+        or verdict.attribution != "USER_BEHAVIOR"
+    ):
+        raise EvaluationError("RATING_CONTRACT_INVALID", _SEMANTIC_CONTRACT_ERROR)
+    if verdict.allowed_anchor_ids and (
+        verdict.claim_support != "SUPPORTED" or verdict.attribution != "USER_BEHAVIOR"
+    ):
+        raise EvaluationError("RATING_CONTRACT_INVALID", _SEMANTIC_CONTRACT_ERROR)
+    if any(
+        anchor not in framework.anchors_by_id or not anchor.startswith(f"{proposal.criterion_id}-L")
+        for anchor in verdict.allowed_anchor_ids
+    ):
+        raise EvaluationError("RATING_CONTRACT_INVALID", _SEMANTIC_CONTRACT_ERROR)
+
+
 def validate_semantics(
     evidence: EvidenceBatch, verdicts: tuple[SemanticVerdict, ...], framework: FrameworkSnapshot
 ) -> dict[str, SemanticVerdict]:
@@ -192,39 +237,6 @@ def validate_semantics(
     for eid, verdict in by_id.items():
         proposal = items[eid].proposal
         check_safe_text(verdict.rationale, verdict.sufficiency_reason)
-        for counter_id in verdict.counter_evidence_ids:
-            other = items.get(counter_id)
-            if (
-                other is None
-                or counter_id == eid
-                or other.proposal.criterion_id != proposal.criterion_id
-                or other.proposal.anti_pattern_id != proposal.anti_pattern_id
-                or (other.proposal.polarity == proposal.polarity and proposal.polarity != "CONTEXT")
-            ):
-                raise EvaluationError(
-                    "INVALID_REFERENCE", "Invalid semantic counterevidence reference."
-                )
-        if (
-            (verdict.attribution == "USER_BEHAVIOR" and proposal.polarity == "CONTEXT")
-            or (
-                verdict.material_negative
-                and (
-                    proposal.polarity != "NEGATIVE"
-                    or verdict.claim_support != "SUPPORTED"
-                    or verdict.attribution != "USER_BEHAVIOR"
-                )
-            )
-            or (
-                verdict.allowed_anchor_ids
-                and (verdict.claim_support != "SUPPORTED" or verdict.attribution != "USER_BEHAVIOR")
-            )
-            or any(
-                anchor not in framework.anchors_by_id
-                or not anchor.startswith(f"{proposal.criterion_id}-L")
-                for anchor in verdict.allowed_anchor_ids
-            )
-        ):
-            raise EvaluationError(
-                "RATING_CONTRACT_INVALID", "Semantic verdict violates the evidence contract."
-            )
+        _validate_counterevidence(items, eid, proposal, verdict.counter_evidence_ids)
+        _validate_verdict_contract(verdict, proposal, framework)
     return by_id

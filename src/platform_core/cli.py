@@ -1,27 +1,282 @@
 """Local SEACF command-line entry point."""
 
+import asyncio
+import csv
+import io
 import json
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 import typer
+from pydantic import ValidationError
 
+from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import PreparedRevision, TaskWorkspace
+from platform_core.evaluation.errors import EvaluationError
+from platform_core.evaluation.evaluation_config import EvaluationConfig
+from platform_core.evaluation.evaluation_context import EvaluationContext
+from platform_core.evaluation.orchestration import EvaluationOrchestrator
+from platform_core.evaluation.prompts import task_projection
+from platform_core.evaluation.result import validate_result
+from platform_core.evaluation.run_records import FinalArtifact
+from platform_core.evaluation.stage_validation import score_data, stamp_ratings
+from platform_core.evidence.scoring import ProfileFilter, score_profile
+from platform_core.evidence.validation import validate_evidence
 from platform_core.framework.registry import FrameworkError, load_framework
 from platform_core.ingest.task_input import load_input, load_manifest_task
+from platform_core.llm.fake import FakeClient
+from platform_core.strict_json import StrictJsonError, parse_json
 from platform_core.task.errors import TaskError
-from platform_core.task.prepare import prepare_task
+from platform_core.task.prepare import digest, prepare_task
 
 app = typer.Typer(no_args_is_help=True, help="SEACF offline evaluation tools.")
 framework_app = typer.Typer(no_args_is_help=True, help="Validate framework bundles.")
 review_app = typer.Typer(no_args_is_help=True, help="Review prepared task revisions.")
 app.add_typer(framework_app, name="framework")
 app.add_typer(review_app, name="review")
+DEFAULT_FRAMEWORK = Path("docs/description/v1")
+DEFAULT_WORKSPACE = Path(".seacf")
 
 
 def _task_error(error: TaskError) -> typer.Exit:
     typer.echo(json.dumps({"code": error.code, "safe_message": str(error)}), err=True)
     return typer.Exit(code=error.exit_code)
+
+
+def _eval_error(error: EvaluationError, run_id: str | None = None) -> typer.Exit:
+    typer.echo(
+        json.dumps({"code": error.code, "run_id": run_id, "safe_message": str(error)}), err=True
+    )
+    if error.code in {"INPUT_INVALID", "SOURCE_MISMATCH", "CONFIG_INVALID", "VERSION_MISMATCH"}:
+        return typer.Exit(code=2)
+    if error.code in {"APPROVAL_REQUIRED", "PRIVACY_BLOCKED"}:
+        return typer.Exit(code=3)
+    return typer.Exit(code=5 if error.code == "CANCELLED" else 4)
+
+
+def _config(path: Path | None) -> EvaluationConfig:
+    if path is None:
+        return EvaluationConfig()
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(16_385)
+        return EvaluationConfig.model_validate(parse_json(raw, max_bytes=16_384))
+    except (OSError, StrictJsonError, ValidationError):
+        raise EvaluationError("CONFIG_INVALID", "Invalid offline evaluation config.") from None
+
+
+@app.command("evaluate")
+def evaluate(
+    task_id: Annotated[str, typer.Option("--task")],
+    revision: Annotated[str | None, typer.Option()] = None,
+    framework: Annotated[str | None, typer.Option()] = None,
+    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
+    provider: Annotated[str, typer.Option()] = "fake",
+    config: Annotated[Path | None, typer.Option()] = None,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    select: Annotated[bool, typer.Option()] = False,
+    dry_run: Annotated[bool, typer.Option()] = False,
+) -> None:
+    """Evaluate a prepared task with the offline fake provider."""
+    run_id = None
+    try:
+        if provider != "fake":
+            raise EvaluationError("CONFIG_INVALID", "Only the offline fake provider is available.")
+        bundle = load_framework(framework_path)
+        if framework is not None and framework != bundle.framework_version:
+            raise EvaluationError(
+                "VERSION_MISMATCH", "Requested framework differs from the loaded bundle."
+            )
+        limits = _config(config)
+        tasks = TaskWorkspace(workspace)
+        prepared, approval = tasks.load_for_evaluation(task_id, revision)
+        context = EvaluationContext(prepared.snapshot, prepared.alias_map, bundle, approval)
+        if dry_run:
+            if select:
+                raise EvaluationError("INPUT_INVALID", "A dry run cannot be selected.")
+            if prepared.snapshot.content.privacy_status != "PENDING":
+                raise EvaluationError("PRIVACY_BLOCKED", "The task is under privacy quarantine.")
+            projection = task_projection(context)
+            typer.echo(
+                json.dumps(
+                    {
+                        "dry_run": True,
+                        "provider": "fake",
+                        "payload_hash": digest(projection),
+                        "message_count": len(projection["messages"]),
+                    }
+                )
+            )
+            return
+        store = RunWorkspace(workspace)
+        run_id = uuid4().hex
+        manifest = asyncio.run(
+            EvaluationOrchestrator(limits, FakeClient(), store).evaluate(context, run_id=run_id)
+        )
+        if manifest.status != "COMPLETED":
+            raise EvaluationError(
+                manifest.error_code or "PERSIST_FAILED", f"Run ended as {manifest.status}."
+            )
+        if select:
+            store.select(run_id)
+        _, result = store.load(run_id)
+        typer.echo(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "status": manifest.status,
+                    "config_fingerprint": manifest.pin.config_fingerprint,
+                    "selected": select,
+                    "provider": provider,
+                    "score": result.score,
+                    "warnings": manifest.warnings,
+                }
+            )
+        )
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error, run_id) from None
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        raise _eval_error(EvaluationError("CANCELLED", "Run cancelled."), run_id) from None
+
+
+def _export_text(artifact: FinalArtifact, format_name: str) -> str:
+    if format_name == "json":
+        return artifact.model_dump_json(indent=2) + "\n"
+    if format_name == "jsonl":
+        return artifact.model_dump_json() + "\n"
+    entries = [
+        (row.criterion_id, row.status, row.rating, row.matched_anchor)
+        for row in artifact.judge.ratings
+    ]
+    columns = ("criterion", "status", "rating", "anchor")
+    if format_name == "csv":
+        stream = io.StringIO(newline="")
+        writer = csv.writer(stream)
+        writer.writerow(columns)
+        writer.writerows(entries)
+        return stream.getvalue()
+    lines = ["# SEACF task result", "", "| " + " | ".join(columns) + " |", "|---|---|---|---|"]
+    lines.extend(
+        "| " + " | ".join(str(value) if value is not None else "" for value in row) + " |"
+        for row in entries
+    )
+    return "\n".join(lines) + "\n"
+
+
+@app.command("export")
+def export_result(
+    run_id: Annotated[str, typer.Option("--run")],
+    format_name: Annotated[str, typer.Option("--format")] = "json",
+    output: Annotated[Path | None, typer.Option()] = None,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Export a checksum-verified committed result."""
+    try:
+        if format_name not in {"json", "jsonl", "csv", "markdown", "md"}:
+            raise EvaluationError("INPUT_INVALID", "Unknown export format.")
+        _, artifact = RunWorkspace(workspace).load(run_id)
+        text = _export_text(artifact, format_name)
+        if output is None:
+            typer.echo(text, nl=False)
+        else:
+            with output.open("x", encoding="utf-8", newline="") as stream:
+                stream.write(text)
+            typer.echo(json.dumps({"run_id": run_id, "format": format_name, "exported": True}))
+    except OSError:
+        raise _eval_error(
+            EvaluationError("PERSIST_FAILED", "Cannot create the export file."), run_id
+        ) from None
+    except EvaluationError as error:
+        raise _eval_error(error, run_id) from None
+
+
+@app.command("delete")
+def delete_task(
+    task_id: Annotated[str, typer.Option("--task")],
+    confirm: Annotated[bool, typer.Option()] = False,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Delete a local task, its evaluation artifacts and workspace selections."""
+    try:
+        if not confirm:
+            raise EvaluationError("INPUT_INVALID", "Deleting a task requires --confirm.")
+        revisions, runs = RunWorkspace(workspace).delete_task(task_id)
+        typer.echo(json.dumps({"task_revisions_deleted": revisions, "runs_deleted": runs}))
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+
+
+@app.command("profile")
+def profile(
+    config_fingerprint: Annotated[str, typer.Option()],
+    period: Annotated[str, typer.Option()] = "all-time",
+    timezone: Annotated[str | None, typer.Option()] = None,
+    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Aggregate explicit selections from one evaluation configuration."""
+    try:
+        bundle = load_framework(framework_path)
+        store = RunWorkspace(workspace)
+        results = []
+        for manifest, artifact in store.selected(config_fingerprint):
+            record, approval = store.tasks.load_for_evaluation(
+                manifest.task_id, artifact.pin.task_revision_id
+            )
+            context = EvaluationContext(record.snapshot, record.alias_map, bundle, approval)
+            evidence = validate_evidence(
+                artifact.pin,
+                record.snapshot,
+                record.alias_map,
+                bundle,
+                artifact.extraction.evidence,
+            )
+            results.append(
+                validate_result(
+                    record.snapshot,
+                    record.alias_map,
+                    bundle,
+                    evidence,
+                    applicability=artifact.applicability.decisions,
+                    verdicts=artifact.semantic.verdicts,
+                    ratings=stamp_ratings(context, artifact.judge),
+                    risks=artifact.risk.screens,
+                    approval=approval,
+                )
+            )
+        summary = score_profile(
+            results,
+            bundle,
+            ProfileFilter(
+                month=None if period == "all-time" else period,
+                timezone=timezone,
+            ),
+        )
+        typer.echo(
+            json.dumps(
+                {
+                    "label": summary.label,
+                    "task_count": summary.task_count,
+                    "month": summary.month,
+                    "timezone": summary.timezone,
+                    "aggregate_sha256": summary.aggregate_sha256,
+                    "selected_runs": summary.selected_runs,
+                    "score": score_data(summary.scores),
+                    "advanced_candidate": summary.advanced_candidate,
+                }
+            )
+        )
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
 
 
 @app.command("prepare")
@@ -30,7 +285,7 @@ def prepare(
     normalized: Annotated[Path | None, typer.Option()] = None,
     manifest: Annotated[Path | None, typer.Option()] = None,
     task_id: Annotated[str | None, typer.Option("--task")] = None,
-    workspace: Annotated[Path, typer.Option()] = Path(".seacf"),
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
     dry_run: Annotated[bool, typer.Option()] = False,
 ) -> None:
     """Build a sanitized task preview from a local source."""
@@ -73,7 +328,7 @@ def review_task(
     approve: Annotated[bool, typer.Option()] = False,
     reject: Annotated[bool, typer.Option()] = False,
     confirm_scope: Annotated[bool, typer.Option()] = False,
-    workspace: Annotated[Path, typer.Option()] = Path(".seacf"),
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
 ) -> None:
     """Approve or reject the exact prepared revision after reviewing its preview."""
     try:

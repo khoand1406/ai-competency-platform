@@ -13,6 +13,7 @@ from platform_core.evaluation.errors import EvaluationError
 from platform_core.evaluation.result import AcceptedResult
 from platform_core.evidence.validation import check_run_pin
 from platform_core.framework.registry import FrameworkSnapshot
+from platform_core.judge.validation import AcceptedRating
 from platform_core.risk.screening import risk_gates
 from platform_core.task.prepare import digest
 
@@ -89,26 +90,101 @@ def _ratio(numerator: int, denominator: int) -> Fraction | None:
     return Fraction(numerator, denominator) if denominator else None
 
 
+def _collect_rating(
+    row: AcceptedRating,
+    framework: FrameworkSnapshot,
+    observations: dict[str, list[int]],
+    observed_dimensions: set[str],
+    gates: set[str],
+) -> tuple[int, int]:
+    opportunity = 1 if row.applicability in {"APPLICABLE", "UNDETERMINED"} else 0
+    unknown = 1 if row.applicability == "UNDETERMINED" else 0
+    if row.status == "NEEDS_REVIEW":
+        gates.add("ASSESSMENT_NEEDS_REVIEW")
+    if row.status == "ASSESSED" and row.rating is not None:
+        observations[row.criterion_id].append(row.rating)
+        observed_dimensions.add(framework.dimension_by_criterion[row.criterion_id])
+    return opportunity, unknown
+
+
+def _collect_result_observations(
+    result: AcceptedResult,
+    framework: FrameworkSnapshot,
+    observations: dict[str, list[int]],
+    dimension_tasks: dict[str, int],
+    gates: set[str],
+) -> tuple[int, int]:
+    observed_dimensions: set[str] = set()
+    opportunity_count = 0
+    unknown_count = 0
+    for row in result.ratings:
+        opportunity, unknown = _collect_rating(
+            row, framework, observations, observed_dimensions, gates
+        )
+        opportunity_count += opportunity
+        unknown_count += unknown
+    for dim in observed_dimensions:
+        dimension_tasks[dim] += 1
+    gates.update(risk_gates(result.risk))
+    return opportunity_count, unknown_count
+
+
+def _collect_observations(
+    results: tuple[AcceptedResult, ...], framework: FrameworkSnapshot
+) -> tuple[
+    dict[str, list[int]],
+    dict[str, int],
+    int,
+    int,
+    set[str],
+]:
+    observations: dict[str, list[int]] = {criterion: [] for criterion in framework.criteria_by_id}
+    dimension_tasks = dict.fromkeys(
+        (dim["id"] for dim in framework.config["dimensions"]),
+        0,
+    )
+    opportunity_count = 0
+    unknown_count = 0
+    gates: set[str] = set()
+    for result in results:
+        opportunity, unknown = _collect_result_observations(
+            result, framework, observations, dimension_tasks, gates
+        )
+        opportunity_count += opportunity
+        unknown_count += unknown
+    return observations, dimension_tasks, opportunity_count, unknown_count, gates
+
+
+def _dimension_scores(
+    grouped: Mapping[str, list[str]],
+    means: Mapping[str, Fraction],
+    weights: Mapping[str, int],
+    framework: FrameworkSnapshot,
+) -> tuple[dict[str, Fraction | None], int, Fraction]:
+    dimension_scores: dict[str, Fraction | None] = {}
+    framework_coverage = Fraction()
+    dimension_weight = 0
+    for dim, criteria in grouped.items():
+        present = [means[criterion] for criterion in criteria if criterion in means]
+        if present:
+            dimension_scores[dim] = (
+                framework.config["scoring"]["dimension_multiplier"]
+                * sum(present, Fraction())
+                / len(present)
+            )
+            dimension_weight += weights[dim]
+        else:
+            dimension_scores[dim] = None
+        framework_coverage += Fraction(weights[dim] * len(present), 100 * len(criteria))
+    return dimension_scores, dimension_weight, framework_coverage
+
+
 def _summarize(results: tuple[AcceptedResult, ...], framework: FrameworkSnapshot) -> ScoreSummary:
     weights = {dim["id"]: dim["weight"] for dim in framework.config["dimensions"]}
     grouped = {dim["id"]: dim["active_criteria"] for dim in framework.config["dimensions"]}
-    observations: dict[str, list[int]] = {criterion: [] for criterion in framework.criteria_by_id}
-    dimension_tasks = dict.fromkeys(weights, 0)
-    opportunity_count = unknown_count = 0
-    gates: set[str] = set()
-    for result in results:
-        observed_dimensions = set()
-        for row in result.ratings:
-            opportunity_count += row.applicability in {"APPLICABLE", "UNDETERMINED"}
-            unknown_count += row.applicability == "UNDETERMINED"
-            if row.status == "NEEDS_REVIEW":
-                gates.add("ASSESSMENT_NEEDS_REVIEW")
-            if row.status == "ASSESSED" and row.rating is not None:
-                observations[row.criterion_id].append(row.rating)
-                observed_dimensions.add(framework.dimension_by_criterion[row.criterion_id])
-        for dim in observed_dimensions:
-            dimension_tasks[dim] += 1
-        gates.update(risk_gates(result.risk))
+    observations, dimension_tasks, opportunity_count, unknown_count, gates = _collect_observations(
+        results, framework
+    )
     if not results:
         gates.add("RISK_SCREENING_INCOMPLETE")
     if gates & {
@@ -123,21 +199,9 @@ def _summarize(results: tuple[AcceptedResult, ...], framework: FrameworkSnapshot
         for criterion, points in observations.items()
         if points
     }
-    dimension_scores: dict[str, Fraction | None] = {}
-    framework_coverage = Fraction()
-    dimension_weight = 0
-    for dim, criteria in grouped.items():
-        present = [means[criterion] for criterion in criteria if criterion in means]
-        dimension_scores[dim] = (
-            framework.config["scoring"]["dimension_multiplier"]
-            * sum(present, Fraction())
-            / len(present)
-            if present
-            else None
-        )
-        if present:
-            dimension_weight += weights[dim]
-        framework_coverage += Fraction(weights[dim] * len(present), 100 * len(criteria))
+    dimension_scores, dimension_weight, framework_coverage = _dimension_scores(
+        grouped, means, weights, framework
+    )
     assessed = sum(map(len, observations.values()))
     total_pairs = sum(len(result.ratings) for result in results)
     total = observed_total(dimension_scores, weights)
