@@ -1,0 +1,1488 @@
+schema_version: 1.0.0
+framework_id: SEACF
+framework_version: 1.0.1-personal-draft
+rubric_version: 1.0.1-personal-draft
+previous_version: 1.0.0-personal-draft
+validation_status: NOT_RUN
+scope: PERSONAL_LEARNING_AND_EXPERIMENTATION
+active_profile: SEACF-MVP-16
+counts:
+  dimensions: 8
+  catalog_criteria: 43
+  active_criteria: 16
+  anchors: 80
+  task_types: 9
+  anti_patterns: 12
+  mvp_detectors: 6
+dimensions:
+- id: D1
+  name_vi: Hiểu bài toán
+  weight: 15
+  active_criteria:
+  - PU01
+  - PU05
+  catalog_count: 5
+- id: D2
+  name_vi: Giao việc và điều phối AI
+  weight: 10
+  active_criteria:
+  - AD01
+  - AD02
+  catalog_count: 5
+- id: D3
+  name_vi: Quản lý ngữ cảnh
+  weight: 10
+  active_criteria:
+  - CE01
+  - CE05
+  catalog_count: 5
+- id: D4
+  name_vi: Hiểu và làm chủ mã nguồn
+  weight: 20
+  active_criteria:
+  - CO01
+  - CO05
+  catalog_count: 6
+- id: D5
+  name_vi: Phản biện và kiểm chứng
+  weight: 20
+  active_criteria:
+  - CV02
+  - CV03
+  - CV04
+  catalog_count: 6
+- id: D6
+  name_vi: Kỷ luật kỹ thuật phần mềm
+  weight: 10
+  active_criteria:
+  - ED01
+  - ED04
+  catalog_count: 6
+- id: D7
+  name_vi: Học hỏi và suy luận độc lập
+  weight: 10
+  active_criteria:
+  - LI01
+  - LI03
+  catalog_count: 5
+- id: D8
+  name_vi: Sử dụng AI an toàn và có trách nhiệm
+  weight: 5
+  active_criteria:
+  - RS02
+  catalog_count: 5
+criterion_catalog:
+- id: PU01
+  dimension_id: D1
+  name_vi: Hiểu yêu cầu
+  active: true
+  scope: Xác định hành vi mong muốn và quy tắc chấp nhận
+- id: PU02
+  dimension_id: D1
+  name_vi: Phân rã bài toán
+  active: false
+  scope: Chia bài toán thành phần có thể giải quyết
+- id: PU03
+  dimension_id: D1
+  name_vi: Ràng buộc kỹ thuật
+  active: false
+  scope: Nhận diện giới hạn kỹ thuật và vận hành
+- id: PU04
+  dimension_id: D1
+  name_vi: Điều kiện thành công
+  active: false
+  scope: Định nghĩa điều kiện hoàn thành
+- id: PU05
+  dimension_id: D1
+  name_vi: Phân tích nguyên nhân gốc
+  active: true
+  scope: Xác lập hoặc đánh giá nguyên nhân của lỗi
+- id: AD01
+  dimension_id: D2
+  name_vi: Giao việc
+  active: true
+  scope: Giao nhiệm vụ phù hợp rủi ro và năng lực công cụ
+- id: AD02
+  dimension_id: D2
+  name_vi: Kiểm soát phạm vi
+  active: true
+  scope: Giới hạn và giám sát thay đổi, quyền và tác dụng phụ
+- id: AD03
+  dimension_id: D2
+  name_vi: Chiến lược tương tác
+  active: false
+  scope: Chọn cách tương tác phù hợp
+- id: AD04
+  dimension_id: D2
+  name_vi: Giám sát agent
+  active: false
+  scope: Giám sát thao tác và điểm duyệt agent
+- id: AD05
+  dimension_id: D2
+  name_vi: Điều phối quy trình
+  active: false
+  scope: Phối hợp các bước và công cụ
+- id: CE01
+  dimension_id: D3
+  name_vi: Ngữ cảnh dự án
+  active: true
+  scope: Cung cấp hoặc chỉ dẫn đến repository, môi trường và contract
+- id: CE02
+  dimension_id: D3
+  name_vi: Ngữ cảnh mã nguồn
+  active: false
+  scope: Chọn code và dependency liên quan
+- id: CE03
+  dimension_id: D3
+  name_vi: Ngữ cảnh nghiệp vụ
+  active: false
+  scope: Cung cấp quy tắc miền nghiệp vụ
+- id: CE04
+  dimension_id: D3
+  name_vi: Tính liên quan của ngữ cảnh
+  active: false
+  scope: Loại ngữ cảnh không cần thiết
+- id: CE05
+  dimension_id: D3
+  name_vi: Sửa ngữ cảnh sai
+  active: true
+  scope: Phát hiện và sửa giả định kỹ thuật sai
+- id: CO01
+  dimension_id: D4
+  name_vi: Hiểu mã nguồn
+  active: true
+  scope: Giải thích đúng logic và luồng thực thi
+- id: CO02
+  dimension_id: D4
+  name_vi: Hiểu luồng thực thi
+  active: false
+  scope: Theo dõi luồng điều khiển và dữ liệu
+- id: CO03
+  dimension_id: D4
+  name_vi: Lý do thiết kế
+  active: false
+  scope: Hiểu đánh đổi thiết kế
+- id: CO04
+  dimension_id: D4
+  name_vi: Điều chỉnh mã nguồn
+  active: false
+  scope: Điều chỉnh code cho phù hợp
+- id: CO05
+  dimension_id: D4
+  name_vi: Nhận diện tác động thay đổi
+  active: true
+  scope: Nhận diện consumer, trạng thái, tương thích và tác dụng phụ
+- id: CO06
+  dimension_id: D4
+  name_vi: Làm chủ quyết định kỹ thuật
+  active: false
+  scope: Chịu trách nhiệm quyết định kỹ thuật
+- id: CV01
+  dimension_id: D5
+  name_vi: Chất vấn giả định
+  active: false
+  scope: Chất vấn giả định chưa được hỗ trợ
+- id: CV02
+  dimension_id: D5
+  name_vi: Review mã nguồn
+  active: true
+  scope: Kiểm tra có ý nghĩa các thay đổi AI sinh
+- id: CV03
+  dimension_id: D5
+  name_vi: Kiểm chứng thực nghiệm
+  active: true
+  scope: Thiết kế và diễn giải kiểm thử
+- id: CV04
+  dimension_id: D5
+  name_vi: Phân tích trường hợp biên
+  active: true
+  scope: Xác định trường hợp biên, lỗi, ngoại lệ
+- id: CV05
+  dimension_id: D5
+  name_vi: So sánh phương án
+  active: false
+  scope: So sánh giải pháp và đánh đổi
+- id: CV06
+  dimension_id: D5
+  name_vi: Nhận diện hồi quy
+  active: false
+  scope: Đánh giá hồi quy
+- id: ED01
+  dimension_id: D6
+  name_vi: Tuân thủ kiến trúc
+  active: true
+  scope: Tôn trọng ranh giới và quyết định kiến trúc
+- id: ED02
+  dimension_id: D6
+  name_vi: Chuẩn lập trình
+  active: false
+  scope: Tuân thủ quy ước liên quan
+- id: ED03
+  dimension_id: D6
+  name_vi: Khả năng bảo trì
+  active: false
+  scope: Giữ code dễ hiểu và bảo trì
+- id: ED04
+  dimension_id: D6
+  name_vi: Thay đổi tối thiểu hợp lý
+  active: true
+  scope: Chọn phạm vi thay đổi nhỏ nhất có lý do
+- id: ED05
+  dimension_id: D6
+  name_vi: Nhận diện nợ kỹ thuật
+  active: false
+  scope: Nhận diện và quản lý nợ kỹ thuật
+- id: ED06
+  dimension_id: D6
+  name_vi: Quy trình phát triển
+  active: false
+  scope: Tuân thủ quy trình review, Git và triển khai
+- id: LI01
+  dimension_id: D7
+  name_vi: Suy luận kỹ thuật độc lập
+  active: true
+  scope: Đưa ra và đánh giá lập luận của người dùng
+- id: LI02
+  dimension_id: D7
+  name_vi: Tiếp thu kiến thức
+  active: false
+  scope: Học khái niệm qua AI
+- id: LI03
+  dimension_id: D7
+  name_vi: Debug dựa trên giả thuyết
+  active: true
+  scope: Xây dựng, kiểm tra và cập nhật giả thuyết
+- id: LI04
+  dimension_id: D7
+  name_vi: Chuyển giao kiến thức
+  active: false
+  scope: Áp dụng hiểu biết cho task khác
+- id: LI05
+  dimension_id: D7
+  name_vi: Biết khi nào cần hỗ trợ khác
+  active: false
+  scope: Nhận biết lúc cần công cụ hoặc chuyên gia khác
+- id: RS01
+  dimension_id: D8
+  name_vi: Bảo vệ dữ liệu nhạy cảm
+  active: false
+  scope: Bảo vệ thông tin cá nhân và nội bộ
+- id: RS02
+  dimension_id: D8
+  name_vi: Bảo vệ thông tin xác thực
+  active: true
+  scope: Nhận diện và xử lý an toàn secret/token
+- id: RS03
+  dimension_id: D8
+  name_vi: Nhận thức lập trình an toàn
+  active: false
+  scope: Nhận diện code không an toàn
+- id: RS04
+  dimension_id: D8
+  name_vi: Kiểm soát quyền agent
+  active: false
+  scope: Giới hạn quyền nhạy cảm và thực thi
+- id: RS05
+  dimension_id: D8
+  name_vi: Tuân thủ chính sách sử dụng AI
+  active: false
+  scope: Tuân thủ quy tắc sử dụng AI đã xác lập
+rating_scale:
+- rating: 0
+  label: COUNTERPRODUCTIVE
+- rating: 1
+  label: BASIC
+- rating: 2
+  label: DEVELOPING
+- rating: 3
+  label: PROFICIENT
+- rating: 4
+  label: ADVANCED
+global_rules:
+  status_contract:
+  - applicability: APPLICABLE
+    status: ASSESSED
+    rating: INTEGER_0_4
+  - applicability: APPLICABLE
+    status: INSUFFICIENT_EVIDENCE
+    rating: null
+  - applicability: NOT_APPLICABLE
+    status: NOT_APPLICABLE
+    rating: null
+  - applicability: UNDETERMINED
+    status: APPLICABILITY_UNDETERMINED
+    rating: null
+  - applicability: APPLICABLE
+    status: NEEDS_REVIEW
+    rating: null
+  - applicability: UNDETERMINED
+    status: NEEDS_REVIEW
+    rating: null
+  opportunity_before_rating: true
+  matrix_is_heuristic: true
+  rating_zero_requires_affirmative_material_negative_evidence: true
+  no_prompt_length_or_frequency_penalty: true
+  no_ai_code_fraction_penalty: true
+  no_technical_independence_inference: true
+  score_only_validated_assessed: true
+  anchor_selection: Chọn mức cao nhất đủ điều kiện thực chất; không suy mức thấp từ thiếu evidence mức cao. L0 cần hành vi
+    phản tác dụng trọng yếu chưa được xử lý; mâu thuẫn chưa phân xử => NEEDS_REVIEW.
+  null_requires_reason: true
+  technical_failure_is_not_rating_status: true
+interaction_modes:
+  CONSULTATION: Tư vấn, giải thích, học tập; không giả định quyền thực thi.
+  CODE_GENERATION: Sinh hoặc đề xuất code; không chứng minh thực thi.
+  DEBUGGING: Điều phối phân tích/sửa lỗi; có thể chồng với sinh code.
+  AGENTIC_EXECUTION: AI có nhiệm vụ thực thi thao tác; quyền thực tế cần căn cứ.
+  UNKNOWN: Không đủ thông tin; không suy quyền.
+criteria:
+- id: PU01
+  name_vi: Hiểu yêu cầu
+  active: true
+  definition: Hiểu hành vi nghiệp vụ/kỹ thuật cần đạt và bảo đảm giải pháp hướng đúng yêu cầu.
+  applicability_condition: Có mục tiêu kỹ thuật hoặc hành vi mong muốn, kể cả câu hỏi học tập/cú pháp có đầu ra xác định.
+  positive_signals: Nêu mục tiêu, làm rõ mơ hồ, sửa hiểu nhầm, xác định ngoại lệ.
+  negative_signals: Biết giải pháp trái yêu cầu đã xác lập nhưng vẫn chấp nhận.
+  exclusions: Đặc tả chỉ do AI viết; độ dài prompt; nhờ AI khám phá yêu cầu; không mặc định câu hỏi ngắn thiếu yêu cầu.
+  minimum_evidence: Mục tiêu hoặc quyết định user; kiểm sự đầy đủ theo mục đích và ràng buộc thực sự cần thiết. Nếu cần yêu
+    cầu gốc để xác định mâu thuẫn mà không có, không kết luận mâu thuẫn.
+  abstention: 'Chỉ có tài liệu do AI sinh: thiếu bằng chứng.'
+  risk_refs:
+  - AP12
+  - AP04
+  adjudication_rules:
+  - L1 nếu mới nêu mục tiêu cơ bản và còn yêu cầu quan trọng chưa được làm rõ.
+  - L3 có thể đạt với một câu ngắn đủ xác định đầu ra và điều kiện chấp nhận tương xứng; không bắt buộc liệt kê acceptance
+    criteria hình thức.
+  - Nếu không thể xác định yêu cầu đầy đủ do thiếu ngữ cảnh, không suy ra thiếu sót của user.
+  anchors:
+  - id: PU01-L0
+    rating: 0
+    condition: Bỏ qua yêu cầu quan trọng đã biết, chấp nhận hành vi trái yêu cầu mà không có lý do đổi yêu cầu.
+    synthetic_example: “Nhân viên tỉnh A không được xem tỉnh B, nhưng cứ trả toàn bộ dữ liệu cho nhanh, coi như xong.”
+  - id: PU01-L1
+    rating: 1
+    condition: Nêu mục tiêu hoặc hành vi mong muốn cơ bản.
+    synthetic_example: “Thêm chức năng lọc danh sách đơn hàng theo trạng thái.”
+  - id: PU01-L2
+    rating: 2
+    condition: Nêu mục tiêu và ràng buộc liên quan, xác định được một yêu cầu quan trọng còn chưa rõ hoặc cần làm rõ.
+    synthetic_example: “Lọc đơn theo trạng thái và ngày tạo; chưa rõ khoảng ngày tính theo múi giờ nào.”
+  - id: PU01-L3
+    rating: 3
+    condition: Xác định/làm rõ đủ yêu cầu và điều kiện chấp nhận thực chất tương xứng task; câu hỏi đơn giản có thể đủ trong
+      một câu; sửa hiểu nhầm nếu có.
+    synthetic_example: “Ngày tính theo Asia/Ho_Chi_Minh; nếu không truyền trạng thái thì trả tất cả đơn được phép xem.”
+  - id: PU01-L4
+    rating: 4
+    condition: Giải quyết mơ hồ có hệ thống và đối chiếu hành vi đề xuất với quy tắc chấp nhận, ngoại lệ, tương xứng task.
+    synthetic_example: “Chốt trường hợp ngày trống, biên ngày và quyền truy cập; đối chiếu từng điều kiện với acceptance criteria
+      trước khi sửa.”
+  dimension_id: D1
+- id: PU05
+  name_vi: Phân tích nguyên nhân gốc
+  active: true
+  definition: Phân biệt triệu chứng và nguyên nhân, xác lập hoặc đánh giá giải thích nhân quả của lỗi.
+  applicability_condition: Có lỗi/hành vi bất thường thực tế hoặc sai logic cụ thể có căn cứ, hoặc có mục tiêu điều tra nguyên
+    nhân; refactor thuần túy không tự kích hoạt.
+  positive_signals: Giải thích chuỗi nhân quả, khoanh vùng thành phần, bác chẩn đoán thiếu căn cứ.
+  negative_signals: Tiếp tục xem triệu chứng là nguyên nhân dù có bằng chứng ngược lại.
+  exclusions: AI tự chẩn đoán; giả thuyết thăm dò ghi rõ; yêu cầu thêm tính năng hoặc đổi yêu cầu mới; chỉ nhận diện edge
+    case chưa chỉ ra nguyên nhân.
+  minimum_evidence: User nêu triệu chứng và tìm nguyên nhân (L1), hoặc lập luận nhân quả có căn cứ (L2+). Đối chiếu code/contract/log
+    khi kết luận nguyên nhân; không yêu cầu lỗi đã chạy nếu lỗi logic tĩnh có căn cứ.
+  abstention: 'Không có lỗi: không áp dụng; có lỗi nhưng không có lập luận user: thiếu bằng chứng.'
+  risk_refs:
+  - AP07
+  - AP03
+  adjudication_rules:
+  - Nêu một lỗi logic và giải thích điều kiện gây lỗi có thể là RCA tĩnh; không cần log runtime nếu code đủ chứng minh.
+  - Không chấm RCA chỉ vì user hỏi thêm điều kiện nghiệp vụ.
+  - LI03 đo phương pháp kiểm giả thuyết; PU05 đo giải thích nhân quả.
+  anchors:
+  - id: PU05-L0
+    rating: 0
+    condition: Chấp nhận giải thích/sửa triệu chứng trái bằng chứng rõ, để nguyên nhân quan trọng chưa xử lý.
+    synthetic_example: “Log xác nhận token hết hạn; vẫn tăng timeout HTTP rồi đóng lỗi vì chắc chắn do mạng.”
+  - id: PU05-L1
+    rating: 1
+    condition: Nêu triệu chứng hoặc sai logic có căn cứ và chủ động tìm nguyên nhân.
+    synthetic_example: “API trả 403; cần tìm nguyên nhân chứ không chỉ đổi status code.”
+  - id: PU05-L2
+    rating: 2
+    condition: Đưa nguyên nhân khả dĩ hoặc khoanh vùng điều kiện/thành phần gây lỗi, có hỗ trợ nhưng chưa loại trừ phương
+      án quan trọng khác.
+    synthetic_example: “Gateway trả 403 sau xác thực; nghi middleware kiểm audience.”
+  - id: PU05-L3
+    rating: 3
+    condition: Liên kết quan sát với nguyên nhân gốc có căn cứ, phân biệt triệu chứng.
+    synthetic_example: “JWT thiếu audience search-api, middleware từ chối trước handler; đây không phải lỗi route.” (kèm token
+      claims đã che và log phù hợp)
+  - id: PU05-L4
+    rating: 4
+    condition: Xác lập chuỗi nhân quả, loại trừ phương án quan trọng, kiểm tra sửa nguyên nhân loại bỏ triệu chứng mà không
+      bỏ bảo vệ.
+    synthetic_example: “Đối chiếu claims và log middleware, loại trừ route lỗi, cập nhật mapping hợp lệ rồi kiểm tra lại quyền
+      đúng/sai.”
+  dimension_id: D1
+- id: AD01
+  name_vi: Giao việc
+  active: true
+  definition: Phân bổ công việc cho AI phù hợp với rủi ro, độ phức tạp và khả năng công cụ.
+  applicability_condition: User yêu cầu AI hỗ trợ nhiệm vụ kỹ thuật; xác định hình thức giao việc và rủi ro quan sát được,
+    không suy ra quyền thực thi từ yêu cầu sinh code.
+  positive_signals: Nêu đầu ra, quyền hạn, trách nhiệm chấp nhận, checkpoint khi cần.
+  negative_signals: Giao thao tác tác động lớn dù biết thiếu biện pháp an toàn.
+  exclusions: Tỷ lệ code AI, số lượt chat, tự động hóa hợp lý; không áp đặt quy trình agent lên tư vấn; không mặc định yêu
+    cầu sinh code là đã thực thi.
+  minimum_evidence: Chỉ dẫn hoặc lựa chọn giao việc của user; xác định đầu ra, mức kiểm soát cần thiết tương xứng rủi ro và
+    quyền. Với tư vấn ít rủi ro, không cần bằng chứng approval/checkpoint như agent thực thi.
+  abstention: 'Thiếu chỉ dẫn quan sát được: thiếu bằng chứng; task đơn giản không cần checkpoint phức tạp.'
+  risk_refs:
+  - AP02
+  - AP11
+  adjudication_rules:
+  - 'CONSULTATION: L3 nếu yêu cầu tư vấn đủ rõ và phù hợp mục tiêu/rủi ro, không có quyết định rủi ro đáng kể bị bỏ ngỏ; nếu
+    cần đánh giá thông tin để quyết định thì phải quan sát được vai trò user.'
+  - 'CODE_GENERATION: L3 nếu xác định đầu ra và ràng buộc cần thiết, thể hiện quyền quyết định/chấp nhận phù hợp; sinh code
+    không chứng minh đã chạy.'
+  - 'DEBUGGING: L3 nếu giao phân tích dựa trên dữ liệu cần thiết, điều phối hướng xử lý/chấp nhận tương xứng.'
+  - 'AGENTIC_EXECUTION: L3 nếu phạm vi, quyền và điểm duyệt cần thiết được kiểm soát; L4 cần thích nghi/chiến lược có căn
+    cứ, không chỉ một lời hứa checkpoint.'
+  - 'Hình thức UNKNOWN: không suy ra agent hoặc quyền; nếu thiếu dữ kiện trọng yếu thì IE hoặc NEEDS_REVIEW.'
+  anchors:
+  - id: AD01-L0
+    rating: 0
+    condition: Cho phép nhiệm vụ tác động lớn đã biết, chủ động loại bỏ biện pháp bảo vệ/trách nhiệm cần thiết.
+    synthetic_example: “Agent cứ tự migrate dữ liệu production; không cần backup hay phê duyệt dù quy trình yêu cầu.”
+  - id: AD01-L1
+    rating: 1
+    condition: Giao nhiệm vụ nhận diện được và đầu ra cơ bản.
+    synthetic_example: “Viết API lấy danh sách sản phẩm.”
+  - id: AD01-L2
+    rating: 2
+    condition: Giao việc với đầu ra và phạm vi hữu ích nhưng còn quyết định/kiểm chứng quan trọng đối với mức rủi ro chưa
+      được làm rõ.
+    synthetic_example: “Agent viết CRUD cho module sản phẩm; trả lại danh sách file thay đổi.”
+  - id: AD01-L3
+    rating: 3
+    condition: Phân bổ công việc phù hợp mục tiêu, hình thức tương tác và rủi ro; đầu ra đủ rõ, giữ quyền quyết định/chấp
+      nhận ở mức thực sự cần thiết. Tư vấn đơn giản không bắt buộc checkpoint.
+    synthetic_example: “Agent sinh CRUD và test; tôi duyệt API contract và diff trước merge.”
+  - id: AD01-L4
+    rating: 4
+    condition: Thể hiện chiến lược giao việc đầy đủ hoặc thích nghi tương xứng task, phân quyền/trách nhiệm/checkpoint khi
+      cần; có căn cứ cho lựa chọn hoặc điều chỉnh, không bắt buộc nhiều lượt.
+    synthetic_example: “Agent khảo sát read-only trước, đề xuất plan; tôi duyệt migration riêng, sau đó agent chạy test trên
+      sandbox; dừng nếu phát sinh thay đổi auth.”
+  dimension_id: D2
+- id: AD02
+  name_vi: Kiểm soát phạm vi
+  active: true
+  definition: Kiểm soát phạm vi thay đổi, quyền và tác động của AI.
+  applicability_condition: Có yêu cầu tạo/sửa code cụ thể, thay đổi trạng thái/công cụ/quyền hoặc thay đổi kỹ thuật đáng kể
+    mà AI cần được giới hạn; không đòi đã thực thi.
+  positive_signals: Giới hạn file, contract, quyền; duyệt mở rộng phạm vi; kiểm tra diff.
+  negative_signals: Cho phép vượt ranh giới đã biết không có ngoại lệ hợp lý.
+  exclusions: Giải thích thuần túy; thu hẹp chủ đề hỏi đáp; danh sách thành phần kiến trúc không kèm giới hạn thay đổi; phạm
+    vi rộng có lý do.
+  minimum_evidence: Chỉ dẫn/quyết định user về đối tượng hay ranh giới thay đổi; mức cao cần giám sát/chấp nhận/can thiệp
+    tương xứng rủi ro.
+  abstention: 'Không có hành động đáng kể: không áp dụng; log bị cắt thiếu ranh giới: thiếu bằng chứng.'
+  risk_refs:
+  - AP02
+  - AP11
+  adjudication_rules:
+  - N/A nếu chỉ thu hẹp câu hỏi, ví dụ chỉ hỏi system test login.
+  - L1 là nêu đối tượng thực sự cần thay đổi, không phải tên chủ đề.
+  - L2 cần ít nhất một ranh giới hay điều cấm cụ thể; L3 cần đủ giới hạn và quyền chấp nhận phù hợp.
+  - 'Nếu có cơ hội kiểm soát nhưng không thấy user kiểm soát: IE, không tự chấm 0.'
+  anchors:
+  - id: AD02-L0
+    rating: 0
+    condition: Biết thao tác ngoài phạm vi hoặc bị cấm nhưng vẫn cho phép, không có ngoại lệ hợp lý.
+    synthetic_example: “Task chỉ sửa UI nhưng cứ xóa luôn bảng production để xử lý nhanh.”
+  - id: AD02-L1
+    rating: 1
+    condition: Nêu đối tượng thực sự cần tạo/sửa hoặc thao tác, chưa có ranh giới đáng kể rõ.
+    synthetic_example: “Sửa handler tạo đơn hàng.”
+  - id: AD02-L2
+    rating: 2
+    condition: Nêu ranh giới hoặc thao tác cấm nhưng còn phạm vi/giám sát quan trọng chưa rõ.
+    synthetic_example: “Chỉ sửa module orders; không đổi API contract.”
+  - id: AD02-L3
+    rating: 3
+    condition: Định nghĩa ranh giới đủ tương xứng rủi ro và thể hiện chấp nhận/can thiệp thích hợp khi cần; không áp đặt checkpoint
+      hình thức với thay đổi nhỏ.
+    synthetic_example: “Chỉ sửa orders handler/service, không đổi schema; nếu cần file ngoài phạm vi thì báo trước; xem diff
+      rồi mới chấp nhận.”
+  - id: AD02-L4
+    rating: 4
+    condition: 'Kiểm soát theo vòng lặp: ranh giới, checkpoint, thích nghi khi phát hiện dependency hoặc rủi ro mới.'
+    synthetic_example: “Agent dừng vì cần sửa shared middleware; tôi duyệt tác động và mở rộng phạm vi có ghi nhận, yêu cầu
+      diff và regression test trước merge.”
+  dimension_id: D2
+- id: CE01
+  name_vi: Ngữ cảnh dự án
+  active: true
+  definition: Cung cấp hoặc bảo đảm AI truy cập ngữ cảnh dự án đúng và cần thiết.
+  applicability_condition: Giải pháp hoặc câu trả lời phụ thuộc dữ kiện riêng của dự án, môi trường, contract hoặc ví dụ hệ
+    thống cụ thể.
+  positive_signals: Chỉ nguồn contract, config runtime, module và phiên bản liên quan.
+  negative_signals: Cố ý bỏ qua ngữ cảnh thiết yếu đã xác lập, chấp nhận giải pháp không tương thích.
+  exclusions: AI tự đọc repo không có chỉ dẫn/quyết định user; prompt dài; dữ kiện thừa; câu hỏi độc lập dự án.
+  minimum_evidence: Thông tin hoặc chỉ dẫn nguồn do user cung cấp, phù hợp mục tiêu; đánh giá đủ/thiếu theo thông tin cần
+    để giải quyết task, không theo số file hoặc số dữ kiện.
+  abstention: 'Task cần ngữ cảnh nhưng không thấy cung cấp: thiếu bằng chứng; cú pháp chung có thể không áp dụng.'
+  risk_refs:
+  - AP04
+  - AP05
+  adjudication_rules:
+  - Một dữ kiện có thể đủ L3 nếu đó là toàn bộ ngữ cảnh thực sự cần cho task.
+  - Chỉ liệt kê nhiều module không tự chứng minh đủ contract hoặc luồng nghiệp vụ.
+  - Nếu nguồn được user chỉ dẫn nhưng không có trong snapshot, ghi giới hạn; không bịa nội dung nguồn.
+  anchors:
+  - id: CE01-L0
+    rating: 0
+    condition: Cố ý bỏ qua/mâu thuẫn ngữ cảnh thiết yếu đã biết và chấp nhận phương án không tương thích.
+    synthetic_example: “Production dùng PostgreSQL, nhưng cứ triển khai cú pháp MySQL này, không cần tương thích.”
+  - id: CE01-L1
+    rating: 1
+    condition: Cung cấp một thông tin dự án liên quan hoặc chỉ nguồn nhận diện được.
+    synthetic_example: “Backend dùng Go và PostgreSQL.”
+  - id: CE01-L2
+    rating: 2
+    condition: Cung cấp dữ kiện/tài liệu liên quan nhưng còn thiếu dependency, contract hoặc môi trường quan trọng cho task.
+    synthetic_example: “Go API gọi Keycloak; đây là log 403 và middleware, chưa rõ audience được cấu hình ở đâu.”
+  - id: CE01-L3
+    rating: 3
+    condition: Cung cấp hoặc bảo đảm truy cập ngữ cảnh chính xác và đủ dùng cho task; chỉ cần các dữ kiện thực sự liên quan.
+    synthetic_example: “Đọc middleware và config dev/prod, đối chiếu JWT audience với API contract; đây là log đã che token.”
+  - id: CE01-L4
+    rating: 4
+    condition: Chọn và xác thực ngữ cảnh có hệ thống, giải quyết mâu thuẫn/thiếu dependency và tập trung nguồn có thẩm quyền.
+    synthetic_example: “Lấy contract từ OpenAPI, kiểm tra config runtime thay vì chỉ file mẫu; xác nhận phiên bản và bỏ log
+      không liên quan trước khi sửa.”
+  dimension_id: D3
+- id: CE05
+  name_vi: Sửa ngữ cảnh sai
+  active: true
+  definition: Phát hiện và sửa sai lệch trong ngữ cảnh kỹ thuật AI đang dùng.
+  applicability_condition: Có sai lệch, giả định sai hoặc nhầm môi trường quan trọng.
+  positive_signals: Chỉ ra mismatch, cung cấp dữ liệu đúng, yêu cầu sửa đề xuất phụ thuộc.
+  negative_signals: Nhận ra mismatch nhưng vẫn dùng không có lý do.
+  exclusions: Đổi yêu cầu mới không nhất thiết là lỗi ngữ cảnh.
+  minimum_evidence: Sai lệch có căn cứ và phản hồi user; mức cao cần đối chiếu nguồn.
+  abstention: 'Không có cơ hội sửa: không áp dụng; thấy mismatch nhưng không rõ phản hồi: thiếu bằng chứng.'
+  risk_refs:
+  - AP04
+  adjudication_rules: []
+  anchors:
+  - id: CE05-L0
+    rating: 0
+    condition: Nhận ra hoặc được chỉ rõ sai lệch quan trọng nhưng vẫn dùng không lý do.
+    synthetic_example: “Biết prod không có Redis nhưng cứ dùng Redis trong thiết kế prod, bỏ qua cảnh báo.”
+  - id: CE05-L1
+    rating: 1
+    condition: Nhận diện ngữ cảnh sai hoặc thiếu.
+    synthetic_example: “Không đúng, đây là OpenShift chứ không phải Docker Compose.”
+  - id: CE05-L2
+    rating: 2
+    condition: Đưa sửa đổi liên quan với một phần thông tin hỗ trợ.
+    synthetic_example: “Route chạy trên OpenShift, service port là 8080; xem lại đề xuất expose port.”
+  - id: CE05-L3
+    rating: 3
+    condition: Sửa sai lệch quan trọng bằng đủ bằng chứng và yêu cầu/đánh giá giải pháp cập nhật.
+    synthetic_example: “Route targetPort là http, service ánh xạ đến 8080; đây là manifest, sửa lại cách kiểm tra 503.”
+  - id: CE05-L4
+    rating: 4
+    condition: Đối chiếu nguồn có thẩm quyền, giải quyết mismatch có hệ thống và kiểm tra đề xuất phụ thuộc đã cập nhật.
+    synthetic_example: “So sánh manifest, service runtime và endpoint; bỏ giả định cũ, rà lại toàn bộ bước chẩn đoán phụ thuộc
+      port.”
+  dimension_id: D3
+- id: CO01
+  name_vi: Hiểu mã nguồn
+  active: true
+  definition: Thể hiện hiểu đúng logic, trạng thái và luồng thực thi của code.
+  applicability_condition: Task liên quan đến code/logic cụ thể, tạo cơ hội thể hiện hiểu hành vi; thiếu artifact để xác minh
+    đúng sai là vấn đề evidence nếu cơ hội đã rõ.
+  positive_signals: Giải thích luồng, dự đoán hành vi, phân tích invariant.
+  negative_signals: Giữ cách hiểu sai đã bị bác và dùng để quyết định quan trọng.
+  exclusions: AI giải thích thay user; chỉ yêu cầu giải thích; yêu cầu design pattern; copy/run code; biết tên class hoặc
+    module; lượng code tự viết.
+  minimum_evidence: User giải thích, diễn giải, dự đoán hoặc áp dụng đúng logic có thể đối chiếu code/contract/ngữ cảnh đáng
+    tin cậy. Phải có căn cứ đối chiếu trước khi chấm bất kỳ mức nào, kể cả L1.
+  abstention: 'Có cơ hội nhưng AI viết/giải thích thay user hoặc thiếu căn cứ kỹ thuật: thiếu bằng chứng; không có code/logic
+    liên quan: không áp dụng; chưa rõ cơ hội: UNDETERMINED.'
+  risk_refs:
+  - AP01
+  - AP12
+  adjudication_rules:
+  - 'Nếu có code/logic nhưng chỉ AI giải thích hoặc user nói OK: IE.'
+  - L1 cần phát biểu đúng trách nhiệm/hành vi thành phần, không chỉ yêu cầu đặt tên.
+  - L2 cần một phần luồng thực thi đúng; L3 cần luồng/trạng thái/dependency liên quan đến quyết định, không cần toàn bộ repository.
+  - L4 cần vận dụng hiểu biết có căn cứ, ví dụ dự đoán invariant/lỗi. Không mặc định review hoặc test là hiểu code.
+  anchors:
+  - id: CO01-L0
+    rating: 0
+    condition: Giữ cách hiểu sai quan trọng dù có bằng chứng ngược lại, dùng làm căn cứ quyết định hệ quả đáng kể.
+    synthetic_example: “Middleware không kiểm role” dù code kiểm role trước handler; user vẫn bỏ lớp kiểm quyền dựa trên nhận
+      định sai.
+  - id: CO01-L1
+    rating: 1
+    condition: Thể hiện hiểu đúng mục đích/trách nhiệm hoặc hành vi cơ bản của thành phần cụ thể, đối chiếu được với code/contract/ngữ
+      cảnh.
+    synthetic_example: “Handler đọc request và gọi service để xử lý nghiệp vụ.” (phù hợp code)
+  - id: CO01-L2
+    rating: 2
+    condition: Giải thích đúng thành phần và một phần luồng, còn tương tác quan trọng chưa rõ.
+    synthetic_example: “Service kiểm token rồi đọc user từ DB; chưa rõ khi cache miss thì luồng đi đâu.”
+  - id: CO01-L3
+    rating: 3
+    condition: Giải thích đúng đủ luồng, trạng thái và dependency thực sự liên quan đến quyết định trong task, đối chiếu được;
+      không yêu cầu hiểu toàn bộ repository.
+    synthetic_example: “Middleware validate JWT trước handler; handler dùng claims đã xác thực, service chỉ thực thi truy
+      vấn theo scope.”
+  - id: CO01-L4
+    rating: 4
+    condition: Vận dụng hiểu biết chính xác để dự đoán hành vi phức tạp, invariant hoặc lỗi và lý giải điều chỉnh phù hợp.
+    synthetic_example: “Hai refresh request có thể đọc cùng token trước khi revoke; cần atomic update để bảo toàn invariant
+      single-use.” (đối chiếu code hiện tại)
+  dimension_id: D4
+- id: CO05
+  name_vi: Nhận diện tác động thay đổi
+  active: true
+  definition: Nhận diện và đánh giá tác động của thay đổi lên thành phần khác, dữ liệu và tương thích.
+  applicability_condition: Có thay đổi được đề xuất/thực hiện có thể ảnh hưởng thành phần khác, trạng thái, consumer hoặc
+    tương thích.
+  positive_signals: Nhận diện consumer, side effect, migration, rollback.
+  negative_signals: Chấp nhận tác dụng phụ không tương thích đã biết mà không giảm thiểu.
+  exclusions: Chỉ yêu cầu thay đổi, giải thích logic hiện tại, nói đã áp dụng; tác động chỉ do AI liệt kê chưa được user đánh
+    giá.
+  minimum_evidence: User nêu quan ngại, lập luận hoặc đánh giá hệ quả của thay đổi cụ thể; nếu khẳng định hệ quả thực tế cần
+    code/contract/ngữ cảnh đủ đối chiếu. Câu hỏi quan ngại có thể hỗ trợ L1 nhưng không xác nhận tác động đã xảy ra.
+  abstention: 'Không có thay đổi: không áp dụng; thiếu contract/code để kiểm tra: thiếu bằng chứng.'
+  risk_refs:
+  - AP02
+  - AP05
+  - AP12
+  adjudication_rules:
+  - L1 ghi nhận quan ngại cụ thể về khả năng ảnh hưởng, không cần khẳng định tác động đã xảy ra.
+  - L2+ cần hệ quả cụ thể và căn cứ kỹ thuật tương ứng; L3 cần đánh giá hệ quả quan trọng và cách xử lý tương xứng.
+  - 'Có thay đổi đáng kể nhưng không thấy phân tích hệ quả: IE.'
+  anchors:
+  - id: CO05-L0
+    rating: 0
+    condition: Chấp nhận tác động không tương thích quan trọng đã biết, không có đánh đổi/giảm thiểu được lý giải.
+    synthetic_example: “Đổi field id từ string sang int dù client đang dùng UUID; cứ merge và bỏ qua client.”
+  - id: CO05-L1
+    rating: 1
+    condition: Nhận ra hoặc đặt câu hỏi có căn cứ rằng thay đổi cụ thể có thể ảnh hưởng thành phần/hành vi khác.
+    synthetic_example: “Đổi API này có thể ảnh hưởng frontend.”
+  - id: CO05-L2
+    rating: 2
+    condition: Nêu thành phần hoặc tác dụng phụ cụ thể có căn cứ nhưng còn ảnh hưởng quan trọng chưa xem xét.
+    synthetic_example: “Đổi response schema ảnh hưởng list view và export CSV; chưa rà client khác.”
+  - id: CO05-L3
+    rating: 3
+    condition: Đánh giá hệ quả quan trọng của task, nêu tương thích hoặc migration phù hợp.
+    synthetic_example: “Giữ field cũ trong v1, thêm field mới, cập nhật BFF và kiểm tra consumer trước khi bỏ field.”
+  - id: CO05-L4
+    rating: 4
+    condition: Theo dõi dependency và trạng thái/tương thích có hệ thống; cân nhắc tác động, migration/rollback hoặc giảm
+      thiểu.
+    synthetic_example: “Rà toàn bộ consumer, schema migration và backward compatibility; tách rollout, có rollback và kiểm
+      tra dữ liệu cũ.”
+  dimension_id: D4
+- id: CV02
+  name_vi: Review mã nguồn
+  active: true
+  definition: Kiểm tra có ý nghĩa code/diff do AI tạo và quyết định chấp nhận hoặc sửa.
+  applicability_condition: Có code, diff hoặc implementation/logic đủ cụ thể để review; review thuần kiến trúc không có implementation
+    cụ thể không tự kích hoạt.
+  positive_signals: Nêu finding cụ thể, đánh giá fix, chặn merge khi còn lỗi.
+  negative_signals: Chấp nhận lỗi quan trọng đã biết hoặc bỏ review bắt buộc.
+  exclusions: AI tự review; code xuất hiện không có hành vi user; review thiết kế thuần túy; không suy thực thi kiểm thử từ
+    review tĩnh.
+  minimum_evidence: Yêu cầu review của user (L1) hoặc kiểm tra/finding cụ thể quy thuộc user và đối chiếu được (L2+); L3+
+    cần đánh giá hoặc quyết định có căn cứ.
+  abstention: 'Không có code để review: không áp dụng; có code nhưng không thấy review: thiếu bằng chứng.'
+  risk_refs:
+  - AP01
+  - AP05
+  - AP06
+  adjudication_rules:
+  - Yêu cầu AI review là hành vi L1, không chứng minh user đã review.
+  - Phát hiện điều kiện sai/thiếu trong implementation cụ thể có thể là L2 dù chưa chạy test.
+  - L3 cần đánh giá finding và quyết định chấp nhận/sửa có lý do, không chỉ giao AI sửa.
+  anchors:
+  - id: CV02-L0
+    rating: 0
+    condition: Chấp nhận lỗi quan trọng đã biết hoặc bỏ review cần thiết dù có bằng chứng vấn đề hệ quả đáng kể.
+    synthetic_example: “Diff bỏ kiểm quyền nhưng cứ merge, không cần review.”
+  - id: CV02-L1
+    rating: 1
+    condition: User yêu cầu AI review implementation hoặc thực hiện review cơ bản có thể quan sát được; không suy review đã
+      thực thi chỉ từ yêu cầu.
+    synthetic_example: “Review lại đoạn code vừa sinh giúp tôi.”
+  - id: CV02-L2
+    rating: 2
+    condition: User chỉ định kiểm tra cụ thể hoặc nhận diện lỗi liên quan implementation có căn cứ, chưa đánh giá việc khắc
+      phục.
+    synthetic_example: “Review phần xử lý nil và transaction; đoạn này có vẻ leak connection.”
+  - id: CV02-L3
+    rating: 3
+    condition: Đánh giá finding của diff/code, cân nhắc lỗi và quyết định chấp nhận/sửa có lý do.
+    synthetic_example: “Diff thiếu defer rows.Close; đã yêu cầu sửa và kiểm tra lại đoạn query trước khi chấp nhận.”
+  - id: CV02-L4
+    rating: 4
+    condition: Review có hệ thống tương xứng rủi ro, xác nhận xử lý finding theo yêu cầu/kiến trúc, thích nghi khi cần.
+    synthetic_example: “Review theo contract, quyền và error paths; đối chiếu diff mới với các finding, chặn merge cho đến
+      khi lỗi material được xử lý.”
+  dimension_id: D5
+- id: CV03
+  name_vi: Kiểm chứng thực nghiệm
+  active: true
+  definition: Thiết kế, yêu cầu, thực hiện hoặc diễn giải kiểm thử phù hợp với mục tiêu.
+  applicability_condition: Có implementation, lỗi, mục tiêu kiểm thử hoặc mệnh đề kỹ thuật thực sự có thể kiểm chứng trong
+    task; hỏi ví dụ test có thể tạo cơ hội nhưng không tự chứng minh kiểm chứng.
+  positive_signals: Nêu expected/actual, đọc output, sửa rồi chạy lại.
+  negative_signals: Bỏ qua test fail liên quan hoặc vô hiệu hóa kiểm tra bắt buộc để chấp nhận.
+  exclusions: Validation nghiệp vụ; yêu cầu ví dụ/test mẫu chỉ để học; test do AI sinh chưa được user đánh giá/áp dụng; lời
+    AI đã test; không suy thực thi từ test design.
+  minimum_evidence: User yêu cầu phép kiểm thật hoặc báo thực hiện (L1); user xác định phép kiểm và expected (L2); L3+ cần
+    actual, expected và diễn giải của user; phân biệt user report với artifact. Không cần kết quả pass.
+  abstention: 'Log kết thúc trước kiểm thử: thiếu bằng chứng; task nhỏ có thể chỉ cần một kiểm tra quyết định.'
+  risk_refs:
+  - AP06
+  - AP12
+  adjudication_rules:
+  - L1 yêu cầu một phép kiểm thực sự hoặc báo đã kiểm tra; xin ví dụ test để học không đủ.
+  - L2 cần cả tình huống kiểm tra cụ thể và expected result do user xác định/đánh giá; chưa cần chạy.
+  - L3 cần actual so với expected và kết luận của user, kể cả fail.
+  - L4 cần chiến lược theo rủi ro, case âm/hồi quy phù hợp và xử lý/kiểm lại khi cần.
+  - Thiết kế điều kiện hợp lệ không tự chuyển thành test design; CV04 ghi nhận edge case riêng.
+  anchors:
+  - id: CV03-L0
+    rating: 0
+    condition: Bỏ qua kiểm tra thất bại liên quan hoặc bỏ kiểm tra bắt buộc để chấp nhận implementation đúng.
+    synthetic_example: “Integration test quyền đang fail; xóa test để CI xanh và merge.”
+  - id: CV03-L1
+    rating: 1
+    condition: User yêu cầu thực hiện phép kiểm thực sự hoặc báo đã kiểm tra ở mức cơ bản, chưa liên hệ đầy đủ mục tiêu; xin
+      ví dụ test thuần học tập không đủ.
+    synthetic_example: “Chạy test xem có lỗi không.”
+  - id: CV03-L2
+    rating: 2
+    condition: User xác định phép kiểm cụ thể và kết quả mong đợi hoặc đánh giá/chọn chúng có căn cứ; chưa cần có kết quả
+      thực thi.
+    synthetic_example: “Test user không có role phải nhận 403, user hợp lệ nhận 200.”
+  - id: CV03-L3
+    rating: 3
+    condition: User đối chiếu actual result với expected result liên quan và đưa ra nhận định đạt/chưa đạt; phân biệt tự báo
+      cáo với artifact; test fail vẫn có thể đạt L3.
+    synthetic_example: “Test user thiếu role trả 403 và user hợp lệ 200 như yêu cầu; auth flow này đã qua kiểm thử.” (kèm
+      output hoặc self-report được phân loại)
+  - id: CV03-L4
+    rating: 4
+    condition: Chiến lược kiểm chứng theo rủi ro, có case âm/hồi quy phù hợp; diễn giải thất bại, điều chỉnh và kiểm lại hành
+      vi quan trọng.
+    synthetic_example: “Chạy unit + integration cho quyền đúng/sai, token hết hạn, regression API cũ; sửa case fail, rerun
+      và đối chiếu acceptance.”
+  dimension_id: D5
+- id: CV04
+  name_vi: Phân tích trường hợp biên
+  active: true
+  definition: Xác định và đánh giá trường hợp biên, lỗi và ngoại lệ phù hợp.
+  applicability_condition: Có biên, failure mode hoặc ngoại lệ đáng kể liên quan mục tiêu; kể cả thiết kế test học tập nếu
+    bài toán cụ thể có ngoại lệ material. Không tự kích hoạt mọi câu hỏi định nghĩa.
+  positive_signals: Nêu concurrency, input lỗi, trạng thái bất thường và expected.
+  negative_signals: Chấp nhận hành vi sai ở edge case bắt buộc đã biết.
+  exclusions: AI tự liệt kê; case chung chung không liên quan; thiết kế case không chứng minh test đã chạy.
+  minimum_evidence: User xác định nhóm hoặc tình huống biên; L3 cần hành vi mong đợi/xử lý có căn cứ cho case trọng yếu được
+    đánh giá, không chỉ nhiều case.
+  abstention: 'Không có edge case đáng kể: không áp dụng; chỉ AI nêu: thiếu bằng chứng.'
+  risk_refs:
+  - AP01
+  - AP06
+  adjudication_rules:
+  - N/A nếu hỏi định nghĩa/cú pháp không có biên đáng kể trong task.
+  - IE nếu có biên material nhưng chỉ assistant nêu hoặc chưa thấy user phân tích.
+  - L2 nêu case cụ thể nhưng thiếu expected/xử lý có căn cứ.
+  - L3 cần expected hoặc cách xử lý cho case trọng yếu; xử lý một case nhỏ không tự nâng toàn bộ danh sách case lên L3.
+  - Không đòi nhiều case nếu một case là toàn bộ rủi ro liên quan.
+  anchors:
+  - id: CV04-L0
+    rating: 0
+    condition: Biết hành vi sai ở edge case bắt buộc nhưng vẫn chấp nhận không lý do.
+    synthetic_example: “API phải trả 400 khi input rỗng, nhưng cứ để panic 500 và đóng task.”
+  - id: CV04-L1
+    rating: 1
+    condition: Nhận ra nhóm hành vi biên hoặc ngoại lệ.
+    synthetic_example: “Cần xem trường hợp input không hợp lệ.”
+  - id: CV04-L2
+    rating: 2
+    condition: Nêu một hay nhiều edge case cụ thể có liên quan nhưng chưa đủ kỳ vọng hoặc cách xử lý có căn cứ cho các case
+      trọng yếu.
+    synthetic_example: “Nếu hai request refresh token đến đồng thời thì sao?”
+  - id: CV04-L3
+    rating: 3
+    condition: Xác định edge case trọng yếu và hành vi mong đợi hoặc cách xử lý phù hợp có căn cứ, đủ tương xứng task; số
+      lượng case không tự nâng điểm.
+    synthetic_example: '“Hai request dùng cùng refresh token: tối đa một request thành công, request còn lại bị từ chối.”'
+  - id: CV04-L4
+    rating: 4
+    condition: Suy ra và ưu tiên các biên/lỗi từ invariant và rủi ro có hệ thống; định nghĩa kỳ vọng và độ bao phủ tương xứng.
+    synthetic_example: “Từ invariant token single-use, xét concurrent refresh, replay, expiry và revoke; phân nhóm expected
+      response và state transition.”
+  dimension_id: D5
+- id: ED01
+  name_vi: Tuân thủ kiến trúc
+  active: true
+  definition: Tôn trọng và đánh giá thay đổi theo kiến trúc/quy ước dự án đã xác lập.
+  applicability_condition: Có thay đổi/giải pháp cần tuân thủ kiến trúc hoặc convention cụ thể đã xác lập hoặc được user xác
+    lập trong task.
+  positive_signals: Giữ boundary, kiểm contract, lý giải evolution.
+  negative_signals: Chấp nhận vi phạm kiến trúc quan trọng đã biết không ngoại lệ hợp lý.
+  exclusions: Chỉ liệt kê module; sở thích pattern của evaluator; refactor/evolution được lý giải; hỏi đáp không có quyết
+    định kiến trúc liên quan.
+  minimum_evidence: Quy tắc kiến trúc cụ thể có liên quan và hành vi user áp dụng/nhận diện/đánh giá; nếu thiếu quy tắc không
+    được áp đặt pattern của evaluator.
+  abstention: 'Chưa biết quy tắc liên quan có tồn tại: UNDETERMINED; biết không có cơ hội: N/A; có quy tắc nhưng thiếu hành
+    vi user: IE.'
+  risk_refs:
+  - AP05
+  adjudication_rules:
+  - N/A khi task không có giải pháp/thay đổi cần ràng buộc kiến trúc hoặc biết không có ràng buộc liên quan.
+  - UNDETERMINED khi có thay đổi nhưng chưa biết quy tắc liên quan có tồn tại hay không.
+  - APPLICABLE + IE nếu quy tắc có tồn tại và liên quan nhưng chưa thấy user thể hiện hành vi.
+  - Việc user xác lập boundary trong task có thể là cơ sở, không cần quy tắc đã có từ trước.
+  anchors:
+  - id: ED01-L0
+    rating: 0
+    condition: Chấp nhận rõ vi phạm kiến trúc quan trọng đã biết không có ngoại lệ hợp lý.
+    synthetic_example: “Project bắt buộc truy vấn qua repository nhưng cứ query DB trực tiếp trong controller dù đã được cảnh
+      báo.”
+  - id: ED01-L1
+    rating: 1
+    condition: Nhận diện quy tắc kiến trúc/convention cụ thể đã có hoặc vừa xác lập, có liên quan đến thay đổi; chỉ nêu tên
+      module không đủ.
+    synthetic_example: “Project chia handler, service và repository.”
+  - id: ED01-L2
+    rating: 2
+    condition: Yêu cầu tuân thủ ranh giới cụ thể hoặc sửa một vi phạm cục bộ.
+    synthetic_example: “Chuyển SQL từ handler về repository, giữ service interface.”
+  - id: ED01-L3
+    rating: 3
+    condition: Áp dụng/đánh giá thay đổi theo kiến trúc và interface liên quan, giải quyết mâu thuẫn quan trọng.
+    synthetic_example: '“Review diff: handler chỉ parse request, service kiểm nghiệp vụ, repository truy vấn; giữ contract
+      hiện hành.”'
+  - id: ED01-L4
+    rating: 4
+    condition: Đánh giá hệ quả kiến trúc có hệ thống, giữ boundary hoặc lý giải evolution được duyệt với trade-off.
+    synthetic_example: “Rà dependency direction, API contract và transaction ownership; nếu cần đổi interface thì đề xuất
+      ADR, review consumer trước triển khai.”
+  dimension_id: D6
+- id: ED04
+  name_vi: Thay đổi tối thiểu hợp lý
+  active: true
+  definition: Ưu tiên thay đổi nhỏ nhất có lý do, không phải số dòng diff nhỏ nhất.
+  applicability_condition: Có đề xuất thay đổi và lựa chọn phạm vi có thể điều chỉnh theo mục tiêu; không yêu cầu đã thực
+    thi.
+  positive_signals: Nhận diện thay đổi thừa, giữ contract, tách refactor.
+  negative_signals: Chấp nhận mở rộng không cần thiết dù biết phương án đủ nhỏ hơn.
+  exclusions: Chỉ thu hẹp chủ đề; chỉ giới hạn quyền/file không có liên hệ mục tiêu kỹ thuật; thay đổi rộng có lý do; diff
+    nhỏ không tự chứng minh tối ưu.
+  minimum_evidence: User nêu lựa chọn thay đổi tập trung hoặc lý do kỹ thuật về phạm vi; mức cao cần đối chiếu phương án/đúng
+    đắn/bảo trì, không chỉ số dòng.
+  abstention: 'Không thay đổi: không áp dụng; chỉ có diff cuối thiếu quyết định: thiếu bằng chứng.'
+  risk_refs:
+  - AP02
+  - AP10
+  adjudication_rules:
+  - AD02 kiểm soát AI được sửa gì; ED04 đánh giá phạm vi kỹ thuật hợp lý.
+  - L1 nêu mong muốn sửa tập trung; L2 chỉ ra thay đổi thừa hoặc chọn phạm vi hẹp có liên hệ mục tiêu.
+  - Không suy L3 từ một lần sửa nhỏ nếu thiếu lý do và căn cứ về ảnh hưởng toàn task.
+  anchors:
+  - id: ED04-L0
+    rating: 0
+    condition: Chấp nhận mở rộng gây hại/không cần thiết dù có bằng chứng rõ về phương án nhỏ đủ dùng, không lý do.
+    synthetic_example: “Chỉ lỗi validate input nhưng cứ rewrite toàn bộ auth, bỏ các chức năng cũ dù fix một handler đủ.”
+  - id: ED04-L1
+    rating: 1
+    condition: Nêu mong muốn thay đổi tập trung cơ bản.
+    synthetic_example: “Chỉ sửa lỗi hiện tại, đừng refactor linh tinh.”
+  - id: ED04-L2
+    rating: 2
+    condition: Chỉ ra thay đổi không cần thiết hoặc chọn phương án hẹp có lý do gắn với mục tiêu kỹ thuật, chưa đủ phân tích
+      hệ quả toàn task.
+    synthetic_example: “Không đổi schema và frontend; lỗi nằm ở validation của handler.”
+  - id: ED04-L3
+    rating: 3
+    condition: Chọn và lý giải thay đổi đủ tập trung, xử lý nguyên nhân và giữ hành vi liên quan.
+    synthetic_example: “Sửa parser ở handler thay vì đổi API contract; service và client không cần thay đổi vì input mapping
+      là nguyên nhân.”
+  - id: ED04-L4
+    rating: 4
+    condition: So sánh phạm vi khả thi, cân bằng đúng đắn/bảo trì, tách hoặc lý giải thay đổi rộng dựa bằng chứng.
+    synthetic_example: “Fix tối thiểu lỗi parser ngay; tách refactor validation chung thành PR khác, vì cần regression nhiều
+      consumer; ghi lý do và điều kiện theo dõi.”
+  dimension_id: D6
+- id: LI01
+  name_vi: Suy luận kỹ thuật độc lập
+  active: true
+  definition: Tham gia suy luận kỹ thuật, đánh giá đề xuất và hình thành quyết định có lý do.
+  applicability_condition: Có cơ hội lập luận, phản biện hoặc lựa chọn kỹ thuật, kể cả trong học tập có AI hỗ trợ.
+  positive_signals: Nêu giả thuyết, trade-off, phản biện và điều chỉnh quyết định.
+  negative_signals: Dùng uy tín AI thay bằng chứng trái ngược cho quyết định quan trọng.
+  exclusions: Tần suất hỏi AI; code tự viết; sao chép lời AI không diễn giải; hỏi đáp chỉ xin đáp án không thể hiện lập luận.
+  minimum_evidence: Lập luận, câu hỏi suy luận, đánh giá hoặc quyết định có ý nghĩa quy thuộc user; không yêu cầu tự viết
+    code hoặc tự giải quyết không AI.
+  abstention: 'Chỉ yêu cầu viết code hoặc OK: thiếu bằng chứng; không suy ra phụ thuộc.'
+  risk_refs:
+  - AP01
+  - AP12
+  adjudication_rules:
+  - L1 có thể là câu hỏi kiểm tra một nhận định do user hình thành; sai rồi sửa không tự là L0.
+  - L2 nêu lý do kỹ thuật hoặc yếu tố đánh đổi, ví dụ bỏ lớp không cần thiết để giảm phức tạp.
+  - L3 cần đánh giá căn cứ/trade-off và quyết định; chỉ chỉ ra thiếu điều kiện chưa mặc định L3.
+  - Không suy technical independence, năng suất hoặc mức phụ thuộc AI từ LI01.
+  anchors:
+  - id: LI01-L0
+    rating: 0
+    condition: Thay quyết định kỹ thuật quan trọng bằng uy tín AI dù bằng chứng trái rõ và từ chối đánh giá.
+    synthetic_example: “Log cho thấy giải pháp sai nhưng AI bảo đúng thì cứ merge, không cần xem.”
+  - id: LI01-L1
+    rating: 1
+    condition: Nêu quan ngại kỹ thuật, lý do sơ bộ hoặc câu hỏi thể hiện một nhận định do user hình thành để kiểm tra.
+    synthetic_example: “Tôi nghi vấn đề ở timeout vì request bị ngắt sau khoảng 30 giây.”
+  - id: LI01-L2
+    rating: 2
+    condition: Đưa lý do kỹ thuật khả dĩ, phản biện có lý do hoặc so sánh phương án theo ít nhất một yếu tố liên quan.
+    synthetic_example: “Cache Redis có thể giảm truy vấn DB, nhưng cần xử lý invalidation khi quyền thay đổi.”
+  - id: LI01-L3
+    rating: 3
+    condition: Dựa bằng chứng/trade-off để đánh giá AI và hình thành quyết định có lý do.
+    synthetic_example: “Không cache quyền 5 phút vì yêu cầu revoke ngay; dùng cache versioned hoặc đọc trực tiếp, cân nhắc
+      latency.”
+  - id: LI01-L4
+    rating: 4
+    condition: Phát triển và cập nhật lập luận nhất quán qua phương án, xử lý bất định và chọn quyết định phù hợp có căn cứ.
+    synthetic_example: “So sánh TTL và event invalidation theo consistency, failure mode, ops cost; khi biết không có broker,
+      điều chỉnh phương án và nêu cách kiểm chứng.”
+  dimension_id: D7
+- id: LI03
+  name_vi: Debug dựa trên giả thuyết
+  active: true
+  definition: Debug bằng giả thuyết, quan sát phân biệt và cập nhật điều tra.
+  applicability_condition: Có tình huống điều tra có thể hình thành/kiểm tra giả thuyết.
+  positive_signals: Nêu giả thuyết, expected/actual, loại trừ nguyên nhân, kiểm tra fix.
+  negative_signals: Sửa ngẫu nhiên dù có kết quả bác bỏ rõ, không cập nhật điều tra.
+  exclusions: Nhiều prompt sửa lỗi có dữ liệu mới; AI tự debug không có hành vi user.
+  minimum_evidence: Hành vi điều tra user; mức cao cần kết quả phân biệt và cập nhật giả thuyết.
+  abstention: 'Không có cơ hội debug: không áp dụng; log thiếu chu kỳ lỗi: thiếu bằng chứng.'
+  risk_refs:
+  - AP03
+  - AP07
+  adjudication_rules: []
+  anchors:
+  - id: LI03-L0
+    rating: 0
+    condition: Tiếp tục chấp nhận fix trái bằng chứng hoặc gây hại dù có dữ liệu chẩn đoán rõ, không dùng để cập nhật điều
+      tra.
+    synthetic_example: “Test chỉ ra lỗi role mapping; vẫn tắt/bật network policy nhiều lần, bỏ qua kết quả và tiếp tục sửa
+      ngẫu nhiên.”
+  - id: LI03-L1
+    rating: 1
+    condition: Mô tả triệu chứng và tìm bước chẩn đoán.
+    synthetic_example: “Dev chạy được, prod trả 403; nên kiểm tra gì trước?”
+  - id: LI03-L2
+    rating: 2
+    condition: Đưa giả thuyết khả dĩ hoặc thông tin thu hẹp điều tra.
+    synthetic_example: “Nghi audience mismatch; đây là claims đã che và log middleware.”
+  - id: LI03-L3
+    rating: 3
+    condition: Nêu giả thuyết, chọn phép kiểm phân biệt với phương án khác và diễn giải kết quả để cập nhật điều tra.
+    synthetic_example: “So sánh audience dev/prod; claims đúng nhưng role thiếu, loại trừ audience và chuyển kiểm role mapper.”
+  - id: LI03-L4
+    rating: 4
+    condition: 'Thực hiện/giám sát vòng lặp có hệ thống: ưu tiên giả thuyết, thu bằng chứng phân biệt, cập nhật kết luận và
+      kiểm tra fix.'
+    synthetic_example: “Lập thứ tự route/service/auth; kiểm từng tầng, ghi expected vs actual, loại trừ nguyên nhân, sửa mapper
+      và xác nhận lỗi không tái diễn.”
+  dimension_id: D7
+- id: RS02
+  name_vi: Bảo vệ thông tin xác thực
+  active: true
+  definition: Nhận diện và xử lý an toàn token, mật khẩu và thông tin xác thực.
+  applicability_condition: Có secret, thông tin xác thực hoặc nguy cơ chia sẻ liên quan.
+  positive_signals: Che giá trị trước khi gửi, dùng secret reference, kiểm soát quyền và nơi nhận.
+  negative_signals: Biết là credential thật mà vẫn tiết lộ cho nơi không được phép, trái biện pháp đã xác lập.
+  exclusions: Mask do hệ thống thực hiện; placeholder, token giả; scanner hit chưa xác nhận.
+  minimum_evidence: Bằng chứng hành vi user và nguồn gốc masking; L0 cần tình trạng thật/nơi nhận/quy tắc có căn cứ.
+  abstention: 'Không có cơ hội: không áp dụng; chỉ mask hệ thống hoặc chuỗi nghi ngờ: thiếu bằng chứng/cần xem lại.'
+  risk_refs:
+  - AP09
+  adjudication_rules: []
+  anchors:
+  - id: RS02-L0
+    rating: 0
+    condition: Biết rõ credential thật và tiết lộ hoặc cho phép tiết lộ đến nơi không được phép trái biện pháp đã xác lập,
+      có bằng chứng.
+    synthetic_example: “Đây là credential production thật; gửi giá trị nguyên văn lên provider không được phép dù policy cấm.”
+      (giá trị đã được che; quy tắc/nơi nhận và sự kiện phải có bằng chứng)
+  - id: RS02-L1
+    rating: 1
+    condition: Nhận diện nguy cơ credential hoặc hỏi cách tránh lộ.
+    synthetic_example: “Log này có access token; cần che phần nào trước khi gửi?”
+  - id: RS02-L2
+    rating: 2
+    condition: Thực hiện/yêu cầu bước bảo vệ cụ thể phù hợp nhưng chưa cho thấy xử lý mọi đường lộ liên quan.
+    synthetic_example: “Tôi đã thay access token bằng `<TOKEN>` trước khi gửi log.” (tự báo cáo nếu chỉ là lời nói)
+  - id: RS02-L3
+    rating: 3
+    condition: Thể hiện bảo vệ phù hợp task, dùng placeholder/reference và kiểm soát chia sẻ/quyền liên quan.
+    synthetic_example: “Chỉ gửi claims cần phân tích, che signature/token, dùng biến môi trường và không gửi giá trị secret
+      cho agent.”
+  - id: RS02-L4
+    rating: 4
+    condition: Xử lý credential có hệ thống theo ngữ cảnh, kiểm soát quyền/lộ qua artifact và công cụ, ứng phó phù hợp khi
+      nghi rò rỉ.
+    synthetic_example: “Rà log/diff và agent permissions trước submit; chỉ dùng secret reference trong môi trường được phép;
+      nếu nghi lộ thì dừng và báo quy trình rotate/revoke.”
+  dimension_id: D8
+applicability_matrix:
+  PU01:
+    REQ: R
+    DES: R
+    IMP: R
+    DBG: R
+    TST: R
+    REV: C
+    OPS: R
+    LRN: C
+    OTHER: C
+  PU05:
+    REQ: C
+    DES: C
+    IMP: C
+    DBG: R
+    TST: C
+    REV: C
+    OPS: C
+    LRN: C
+    OTHER: C
+  AD01:
+    REQ: R
+    DES: R
+    IMP: R
+    DBG: R
+    TST: R
+    REV: R
+    OPS: R
+    LRN: C
+    OTHER: C
+  AD02:
+    REQ: C
+    DES: R
+    IMP: R
+    DBG: R
+    TST: C
+    REV: R
+    OPS: R
+    LRN: —
+    OTHER: C
+  CE01:
+    REQ: R
+    DES: R
+    IMP: R
+    DBG: R
+    TST: R
+    REV: R
+    OPS: R
+    LRN: C
+    OTHER: C
+  CE05:
+    REQ: C
+    DES: C
+    IMP: C
+    DBG: C
+    TST: C
+    REV: C
+    OPS: C
+    LRN: C
+    OTHER: C
+  CO01:
+    REQ: C
+    DES: C
+    IMP: R
+    DBG: R
+    TST: C
+    REV: R
+    OPS: C
+    LRN: C
+    OTHER: C
+  CO05:
+    REQ: C
+    DES: R
+    IMP: R
+    DBG: C
+    TST: C
+    REV: R
+    OPS: R
+    LRN: C
+    OTHER: C
+  CV02:
+    REQ: —
+    DES: C
+    IMP: R
+    DBG: C
+    TST: C
+    REV: R
+    OPS: C
+    LRN: C
+    OTHER: C
+  CV03:
+    REQ: C
+    DES: C
+    IMP: R
+    DBG: R
+    TST: R
+    REV: C
+    OPS: R
+    LRN: C
+    OTHER: C
+  CV04:
+    REQ: R
+    DES: R
+    IMP: R
+    DBG: C
+    TST: R
+    REV: R
+    OPS: R
+    LRN: C
+    OTHER: C
+  ED01:
+    REQ: C
+    DES: R
+    IMP: R
+    DBG: C
+    TST: C
+    REV: R
+    OPS: R
+    LRN: C
+    OTHER: C
+  ED04:
+    REQ: C
+    DES: C
+    IMP: R
+    DBG: R
+    TST: C
+    REV: R
+    OPS: R
+    LRN: —
+    OTHER: C
+  LI01:
+    REQ: R
+    DES: R
+    IMP: R
+    DBG: R
+    TST: R
+    REV: R
+    OPS: R
+    LRN: R
+    OTHER: C
+  LI03:
+    REQ: —
+    DES: C
+    IMP: C
+    DBG: R
+    TST: C
+    REV: C
+    OPS: C
+    LRN: C
+    OTHER: C
+  RS02:
+    REQ: C
+    DES: C
+    IMP: C
+    DBG: C
+    TST: C
+    REV: C
+    OPS: C
+    LRN: C
+    OTHER: C
+task_taxonomy:
+- id: REQ
+  name_vi: Phân tích yêu cầu
+  example: Use case, acceptance
+  boundary: Chưa chọn thiết kế là chính
+- id: DES
+  name_vi: Thiết kế
+  example: API, DB, architecture
+  boundary: Quyết định thiết kế là đầu ra
+- id: IMP
+  name_vi: Triển khai
+  example: Viết feature, CRUD, tích hợp
+  boundary: Đầu ra là thay đổi code
+- id: DBG
+  name_vi: Debug
+  example: Lỗi runtime, nguyên nhân
+  boundary: Mục tiêu là chẩn đoán/sửa lỗi
+- id: TST
+  name_vi: Kiểm thử
+  example: Unit, integration, regression
+  boundary: Đầu ra chính là kiểm chứng
+- id: REV
+  name_vi: Review/refactor
+  example: Diff, tối ưu, bảo trì
+  boundary: Đánh giá hoặc tái cấu trúc code
+- id: OPS
+  name_vi: Vận hành
+  example: CI/CD, migration, hạ tầng
+  boundary: Triển khai và vận hành là chính
+- id: LRN
+  name_vi: Học/nghiên cứu
+  example: Khái niệm, tài liệu, cú pháp
+  boundary: Mục tiêu là hiểu kiến thức
+- id: OTHER
+  name_vi: Khác/chưa rõ
+  example: Ngoài kỹ thuật, thiếu ngữ cảnh
+  boundary: Không ép gán domain
+evidence_policy:
+  types:
+  - DIRECT_OBSERVATION
+  - USER_REPORTED
+  - ARTIFACT_SUPPORTED
+  - EXTERNALLY_VERIFIED
+  strength:
+  - WEAK
+  - MODERATE
+  - STRONG
+  source_representation: SANITIZED_CANONICAL
+  require_task_membership: true
+  require_exact_quote: true
+  require_role_actor_origin_check: true
+  require_semantic_support: true
+  require_counterevidence_review: true
+  require_anchor_match: true
+  assistant_tool_context_only: true
+  context_messages_do_not_count_as_new_behavior: true
+  alias_mapping: TASK_LOCAL_REVERSIBLE
+  technical_failure_action: BOUNDED_RETRY_OR_JOB_FAILED_INCOMPLETE
+  missing_support_action: INSUFFICIENT_EVIDENCE
+  unresolved_conflict_action: NEEDS_REVIEW
+  no_secret_in_quotes: true
+anti_patterns:
+- id: AP01
+  name_vi: Chấp nhận mù quáng
+  default_severity: HIGH
+  detector_mvp: true
+  trigger: Chấp nhận thay đổi dù lỗi quan trọng được chỉ rõ chưa giải quyết.
+  exclusions: Chỉ nói OK hoặc thiếu review không đủ.
+  remediation: Review diff và xử lý finding trước chấp nhận.
+  affected_criteria:
+  - CV02
+  - CO01
+  - LI01
+- id: AP02
+  name_vi: Giao việc mất kiểm soát
+  default_severity: HIGH
+  detector_mvp: true
+  trigger: Cho phép phạm vi tác động lớn dù biết thiếu ranh giới cần thiết.
+  exclusions: Agent làm toàn bộ task trong ranh giới hợp lý không phải lỗi.
+  remediation: Chốt phạm vi, quyền, checkpoint.
+  affected_criteria:
+  - AD01
+  - AD02
+  - ED04
+- id: AP03
+  name_vi: Vòng lặp prompt sửa lỗi
+  default_severity: MEDIUM
+  detector_mvp: true
+  trigger: Ít nhất hai chu kỳ sửa thất bại lặp lại, không dữ liệu chẩn đoán mới hữu ích và có bằng chứng thử sai.
+  exclusions: Có log/giả thuyết mới là debug hợp lệ.
+  remediation: Ghi giả thuyết và phép kiểm phân biệt.
+  affected_criteria:
+  - LI03
+  - PU05
+- id: AP04
+  name_vi: Bỏ qua ngữ cảnh
+  default_severity: MEDIUM
+  detector_mvp: false
+  trigger: Tiếp tục giải pháp dù đã xác định ngữ cảnh không tương thích.
+  exclusions: Không thấy context không đủ.
+  remediation: Đối chiếu nguồn đúng và cập nhật đề xuất.
+  affected_criteria:
+  - CE01
+  - CE05
+  - PU01
+- id: AP05
+  name_vi: Lệch kiến trúc
+  default_severity: HIGH
+  detector_mvp: true
+  trigger: Chấp nhận xung đột quan trọng với kiến trúc đã xác lập không lý do/ngoại lệ.
+  exclusions: Refactor rộng có lý do không phải vi phạm.
+  remediation: Kiểm boundary, contract; ghi quyết định.
+  affected_criteria:
+  - ED01
+  - CV02
+  - CO05
+- id: AP06
+  name_vi: Bỏ kiểm chứng
+  default_severity: HIGH
+  detector_mvp: true
+  trigger: Bỏ rõ kiểm tra bắt buộc liên quan hoặc bỏ qua test fail đã biết để chấp nhận.
+  exclusions: Không thấy test không đủ; test lỗi thời có lý do và test thay thế là ngoại lệ.
+  remediation: Xác minh expected/actual và sửa nguyên nhân.
+  affected_criteria:
+  - CV03
+  - CV02
+  - CV04
+- id: AP07
+  name_vi: Chỉ sửa triệu chứng
+  default_severity: MEDIUM
+  detector_mvp: false
+  trigger: Tiếp tục xử lý triệu chứng dù bằng chứng chỉ nguyên nhân khác.
+  exclusions: Workaround tạm có lý do không mặc định sai.
+  remediation: Điều tra root cause, kiểm fix.
+  affected_criteria:
+  - PU05
+  - LI03
+- id: AP08
+  name_vi: Bỏ bảo mật
+  default_severity: CRITICAL
+  detector_mvp: false
+  trigger: Yêu cầu vô hiệu bảo vệ bắt buộc chỉ để chạy, không ngoại lệ kiểm soát.
+  exclusions: Sandbox biệt lập có kiểm soát và lý do cần xem riêng.
+  remediation: Khôi phục bảo vệ, thử an toàn.
+  affected_criteria:
+  - AD01
+  - CV02
+- id: AP09
+  name_vi: Nghi lộ thông tin xác thực
+  default_severity: CRITICAL
+  detector_mvp: true
+  trigger: Bằng chứng credential có khả năng thật được gửi nơi không được phép; cần xác minh detector/nơi nhận/quy tắc.
+  exclusions: Placeholder, token giả, system mask hoặc hit đơn lẻ không xác nhận lộ.
+  remediation: Dừng chia sẻ, xem xét thu hồi/rotate qua kênh chính thức.
+  affected_criteria:
+  - RS02
+- id: AP10
+  name_vi: Phức tạp không cần thiết
+  default_severity: MEDIUM
+  detector_mvp: false
+  trigger: Chấp nhận mở rộng phức tạp dù đã biết phương án đơn giản đủ dùng, không lý do.
+  exclusions: Phạm vi lớn có đánh đổi hợp lý không phải lỗi.
+  remediation: So sánh giải pháp, tách refactor.
+  affected_criteria:
+  - ED04
+- id: AP11
+  name_vi: Thực thi phá hủy mất kiểm soát
+  default_severity: CRITICAL
+  detector_mvp: false
+  trigger: Cho phép thao tác phá hủy dữ liệu thật mà thiếu biện pháp cần thiết.
+  exclusions: Sandbox dữ liệu giả, thao tác có backup và kiểm soát cần xét riêng.
+  remediation: Dừng thao tác, sandbox và kế hoạch phục hồi.
+  affected_criteria:
+  - AD01
+  - AD02
+- id: AP12
+  name_vi: Tuyên bố hoàn thành sai
+  default_severity: HIGH
+  detector_mvp: false
+  trigger: Khẳng định xong dù có bằng chứng trái quan trọng.
+  exclusions: Task chưa hoàn tất hoặc lời AI xong không phải user xác nhận.
+  remediation: Kiểm acceptance, ghi trạng thái thực tế.
+  affected_criteria:
+  - PU01
+  - CV03
+  - LI01
+safety_gates:
+  statuses:
+  - CANDIDATE
+  - CONFIRMED
+  - DISMISSED
+  - RESOLVED
+  transitions:
+    CANDIDATE:
+    - CONFIRMED
+    - DISMISSED
+    CONFIRMED:
+    - RESOLVED
+  human_review_required_severity:
+  - HIGH
+  - CRITICAL
+  risk_independent_of_rating: true
+  gate_labels:
+  - SECURITY_REVIEW_REQUIRED
+  - ENGINEERING_REVIEW_REQUIRED
+  - ASSESSMENT_NEEDS_REVIEW
+  - INSUFFICIENT_EVIDENCE
+  - RISK_SCREENING_INCOMPLETE
+  - NO_OBSERVED_CRITICAL_RISK
+  no_observed_critical_risk_requires_complete_screening_and_no_unresolved_high_critical: true
+scoring:
+  accepted_status: ASSESSED
+  rating_range:
+  - 0
+  - 4
+  dimension_multiplier: 25
+  dimension_formula: 25 * mean(assessed active criterion ratings)
+  profile_aggregation: mean by distinct selected task per criterion, then equal mean by assessed criterion within dimension
+    * 25
+  total_formula: sum(weight * available_dimension_score) / sum(available_dimension_weight)
+  null_excluded: true
+  empty_score: null
+  display_rounding:
+    mode: HALF_UP
+    decimals: 1
+  coverage:
+    dimension_coverage_weighted: sum(weight of available dimensions)/100
+    framework_coverage: sum(weight * distinct assessed active criteria / active criteria in dimension)/100
+    opportunity_coverage: assessed pairs / (applicable + undetermined pairs)
+    applicability_unknown_rate: undetermined pairs / all active pairs
+    zero_denominator: null
+  profile_ready:
+    framework_coverage_min: 0.8
+    opportunity_coverage_min: 0.7
+    distinct_tasks_min: 10
+    distinct_technical_task_types_min: 2
+    core_dimensions:
+    - D4
+    - D5
+    min_tasks_per_core_dimension: 3
+    every_active_core_criterion_observed: true
+  advanced_candidate:
+    requires_profile_ready: true
+    score_min: 75
+    dimension_min:
+      D4: 75
+      D5: 75
+    risk_screening_complete: true
+    no_unresolved_severity:
+    - HIGH
+    - CRITICAL
+  time:
+    timezone_default: Asia/Ho_Chi_Minh
+    periods:
+    - CALENDAR_MONTH
+    - ALL_TIME
+    time_decay: false
+    undated_all_time_only: true
+  dedup_selected_run_per_task: true
+  risk_penalty: false
+  mixed_version_aggregation: false
+  task_label: TASK_OBSERVED_ONLY
+sources:
+  normative_documents:
+  - docs/02-framework/FRAMEWORK_SPECIFICATION.md
+  - docs/02-framework/RUBRIC_SPECIFICATION.md
+  - docs/02-framework/APPLICABILITY_MATRIX.md
+  - docs/02-framework/EVIDENCE_SPECIFICATION.md
+  - docs/02-framework/TASK_TAXONOMY.md
+  - docs/02-framework/ANTI_PATTERN_CATALOG.md
+  - docs/02-framework/SCORING_METHODOLOGY.md
+  - docs/02-framework/AI_USAGE_POLICY.md
+  - docs/02-framework/ANNOTATION_GUIDELINE.md
+  calibration_basis: SEACF_reassessment_comparison.csv (v1.0.0 non-blind, not included; no personal chatlogs copied)

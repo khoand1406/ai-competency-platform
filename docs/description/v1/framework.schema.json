@@ -1,0 +1,1971 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:seacf:framework:1.0.1",
+  "title": "SEACF framework configuration v1.0.1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "framework_id": {
+      "const": "SEACF"
+    },
+    "framework_version": {
+      "const": "1.0.1-personal-draft"
+    },
+    "rubric_version": {
+      "const": "1.0.1-personal-draft"
+    },
+    "previous_version": {
+      "const": "1.0.0-personal-draft"
+    },
+    "validation_status": {
+      "const": "NOT_RUN"
+    },
+    "scope": {
+      "const": "PERSONAL_LEARNING_AND_EXPERIMENTATION"
+    },
+    "active_profile": {
+      "const": "SEACF-MVP-16"
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "dimensions": {
+          "const": 8
+        },
+        "catalog_criteria": {
+          "const": 43
+        },
+        "active_criteria": {
+          "const": 16
+        },
+        "anchors": {
+          "const": 80
+        },
+        "task_types": {
+          "const": 9
+        },
+        "anti_patterns": {
+          "const": 12
+        },
+        "mvp_detectors": {
+          "const": 6
+        }
+      },
+      "required": [
+        "dimensions",
+        "catalog_criteria",
+        "active_criteria",
+        "anchors",
+        "task_types",
+        "anti_patterns",
+        "mvp_detectors"
+      ],
+      "additionalProperties": false
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "D1",
+              "D2",
+              "D3",
+              "D4",
+              "D5",
+              "D6",
+              "D7",
+              "D8"
+            ]
+          },
+          "name_vi": {
+            "type": "string",
+            "minLength": 1
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "active_criteria": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "PU01",
+                "PU05",
+                "AD01",
+                "AD02",
+                "CE01",
+                "CE05",
+                "CO01",
+                "CO05",
+                "CV02",
+                "CV03",
+                "CV04",
+                "ED01",
+                "ED04",
+                "LI01",
+                "LI03",
+                "RS02"
+              ]
+            }
+          },
+          "catalog_count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "name_vi",
+          "weight",
+          "active_criteria",
+          "catalog_count"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 8,
+      "maxItems": 8
+    },
+    "criterion_catalog": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}[0-9]{2}$"
+          },
+          "dimension_id": {
+            "enum": [
+              "D1",
+              "D2",
+              "D3",
+              "D4",
+              "D5",
+              "D6",
+              "D7",
+              "D8"
+            ]
+          },
+          "name_vi": {
+            "type": "string",
+            "minLength": 1
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "dimension_id",
+          "name_vi",
+          "active",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 43,
+      "maxItems": 43
+    },
+    "rating_scale": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "label": {
+            "enum": [
+              "COUNTERPRODUCTIVE",
+              "BASIC",
+              "DEVELOPING",
+              "PROFICIENT",
+              "ADVANCED"
+            ]
+          }
+        },
+        "required": [
+          "rating",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "global_rules": {
+      "type": "object",
+      "required": [
+        "status_contract",
+        "opportunity_before_rating",
+        "matrix_is_heuristic",
+        "rating_zero_requires_affirmative_material_negative_evidence",
+        "no_prompt_length_or_frequency_penalty",
+        "no_ai_code_fraction_penalty",
+        "no_technical_independence_inference",
+        "score_only_validated_assessed",
+        "anchor_selection",
+        "null_requires_reason",
+        "technical_failure_is_not_rating_status"
+      ],
+      "properties": {
+        "status_contract": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "applicability": {
+                "enum": [
+                  "APPLICABLE",
+                  "NOT_APPLICABLE",
+                  "UNDETERMINED"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "ASSESSED",
+                  "INSUFFICIENT_EVIDENCE",
+                  "NOT_APPLICABLE",
+                  "APPLICABILITY_UNDETERMINED",
+                  "NEEDS_REVIEW"
+                ]
+              },
+              "rating": {
+                "enum": [
+                  "INTEGER_0_4",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "applicability",
+              "status",
+              "rating"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 6,
+          "maxItems": 6
+        }
+      }
+    },
+    "interaction_modes": {
+      "type": "object",
+      "properties": {
+        "CONSULTATION": {
+          "type": "string",
+          "minLength": 1
+        },
+        "CODE_GENERATION": {
+          "type": "string",
+          "minLength": 1
+        },
+        "DEBUGGING": {
+          "type": "string",
+          "minLength": 1
+        },
+        "AGENTIC_EXECUTION": {
+          "type": "string",
+          "minLength": 1
+        },
+        "UNKNOWN": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "CONSULTATION",
+        "CODE_GENERATION",
+        "DEBUGGING",
+        "AGENTIC_EXECUTION",
+        "UNKNOWN"
+      ],
+      "additionalProperties": false
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "PU01",
+              "PU05",
+              "AD01",
+              "AD02",
+              "CE01",
+              "CE05",
+              "CO01",
+              "CO05",
+              "CV02",
+              "CV03",
+              "CV04",
+              "ED01",
+              "ED04",
+              "LI01",
+              "LI03",
+              "RS02"
+            ]
+          },
+          "name_vi": {
+            "type": "string",
+            "minLength": 1
+          },
+          "definition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "applicability_condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "positive_signals": {
+            "type": "string",
+            "minLength": 1
+          },
+          "negative_signals": {
+            "type": "string",
+            "minLength": 1
+          },
+          "exclusions": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minimum_evidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "abstention": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dimension_id": {
+            "enum": [
+              "D1",
+              "D2",
+              "D3",
+              "D4",
+              "D5",
+              "D6",
+              "D7",
+              "D8"
+            ]
+          },
+          "active": {
+            "const": true
+          },
+          "risk_refs": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "AP01",
+                "AP02",
+                "AP03",
+                "AP04",
+                "AP05",
+                "AP06",
+                "AP07",
+                "AP08",
+                "AP09",
+                "AP10",
+                "AP11",
+                "AP12"
+              ]
+            }
+          },
+          "adjudication_rules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "anchors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}[0-9]{2}-L[0-4]$"
+                },
+                "rating": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "condition": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "synthetic_example": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "rating",
+                "condition",
+                "synthetic_example"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 5,
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "id",
+          "name_vi",
+          "definition",
+          "applicability_condition",
+          "positive_signals",
+          "negative_signals",
+          "exclusions",
+          "minimum_evidence",
+          "abstention",
+          "dimension_id",
+          "active",
+          "risk_refs",
+          "adjudication_rules",
+          "anchors"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 16,
+      "maxItems": 16
+    },
+    "applicability_matrix": {
+      "type": "object",
+      "properties": {
+        "PU01": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "PU05": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "AD01": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "AD02": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CE01": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CE05": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CO01": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CO05": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CV02": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CV03": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "CV04": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "ED01": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "ED04": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "LI01": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "LI03": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        },
+        "RS02": {
+          "type": "object",
+          "properties": {
+            "REQ": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DES": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "IMP": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "DBG": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "TST": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "REV": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OPS": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "LRN": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            },
+            "OTHER": {
+              "enum": [
+                "R",
+                "C",
+                "—"
+              ]
+            }
+          },
+          "required": [
+            "REQ",
+            "DES",
+            "IMP",
+            "DBG",
+            "TST",
+            "REV",
+            "OPS",
+            "LRN",
+            "OTHER"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "PU01",
+        "PU05",
+        "AD01",
+        "AD02",
+        "CE01",
+        "CE05",
+        "CO01",
+        "CO05",
+        "CV02",
+        "CV03",
+        "CV04",
+        "ED01",
+        "ED04",
+        "LI01",
+        "LI03",
+        "RS02"
+      ],
+      "additionalProperties": false
+    },
+    "task_taxonomy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "REQ",
+              "DES",
+              "IMP",
+              "DBG",
+              "TST",
+              "REV",
+              "OPS",
+              "LRN",
+              "OTHER"
+            ]
+          },
+          "name_vi": {
+            "type": "string",
+            "minLength": 1
+          },
+          "example": {
+            "type": "string",
+            "minLength": 1
+          },
+          "boundary": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "name_vi",
+          "example",
+          "boundary"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 9,
+      "maxItems": 9
+    },
+    "evidence_policy": {
+      "type": "object",
+      "required": [
+        "types",
+        "strength",
+        "source_representation",
+        "require_task_membership",
+        "require_exact_quote",
+        "require_role_actor_origin_check",
+        "require_semantic_support",
+        "require_counterevidence_review",
+        "require_anchor_match",
+        "assistant_tool_context_only",
+        "context_messages_do_not_count_as_new_behavior",
+        "alias_mapping",
+        "technical_failure_action",
+        "missing_support_action",
+        "unresolved_conflict_action",
+        "no_secret_in_quotes"
+      ]
+    },
+    "anti_patterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "AP01",
+              "AP02",
+              "AP03",
+              "AP04",
+              "AP05",
+              "AP06",
+              "AP07",
+              "AP08",
+              "AP09",
+              "AP10",
+              "AP11",
+              "AP12"
+            ]
+          },
+          "name_vi": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default_severity": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL",
+              "UNKNOWN"
+            ]
+          },
+          "detector_mvp": {
+            "type": "boolean"
+          },
+          "trigger": {
+            "type": "string",
+            "minLength": 1
+          },
+          "exclusions": {
+            "type": "string",
+            "minLength": 1
+          },
+          "remediation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "affected_criteria": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "PU01",
+                "PU05",
+                "AD01",
+                "AD02",
+                "CE01",
+                "CE05",
+                "CO01",
+                "CO05",
+                "CV02",
+                "CV03",
+                "CV04",
+                "ED01",
+                "ED04",
+                "LI01",
+                "LI03",
+                "RS02"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name_vi",
+          "default_severity",
+          "detector_mvp",
+          "trigger",
+          "exclusions",
+          "remediation",
+          "affected_criteria"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 12,
+      "maxItems": 12
+    },
+    "safety_gates": {
+      "type": "object",
+      "required": [
+        "statuses",
+        "transitions",
+        "human_review_required_severity",
+        "risk_independent_of_rating",
+        "gate_labels",
+        "no_observed_critical_risk_requires_complete_screening_and_no_unresolved_high_critical"
+      ]
+    },
+    "scoring": {
+      "type": "object",
+      "required": [
+        "accepted_status",
+        "rating_range",
+        "dimension_multiplier",
+        "dimension_formula",
+        "profile_aggregation",
+        "total_formula",
+        "null_excluded",
+        "empty_score",
+        "display_rounding",
+        "coverage",
+        "profile_ready",
+        "advanced_candidate",
+        "time",
+        "dedup_selected_run_per_task",
+        "risk_penalty",
+        "mixed_version_aggregation",
+        "task_label"
+      ]
+    },
+    "sources": {
+      "type": "object",
+      "required": [
+        "normative_documents",
+        "calibration_basis"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "framework_id",
+    "framework_version",
+    "rubric_version",
+    "previous_version",
+    "validation_status",
+    "scope",
+    "active_profile",
+    "counts",
+    "dimensions",
+    "criterion_catalog",
+    "rating_scale",
+    "global_rules",
+    "interaction_modes",
+    "criteria",
+    "applicability_matrix",
+    "task_taxonomy",
+    "evidence_policy",
+    "anti_patterns",
+    "safety_gates",
+    "scoring",
+    "sources"
+  ],
+  "additionalProperties": false
+}

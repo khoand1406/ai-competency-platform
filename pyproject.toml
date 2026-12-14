@@ -1,0 +1,79 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-competency-admin-service"
+version = "0.1.0"
+description = "Admin API for the AI Competency Platform"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "filelock>=3.16,<4.0",
+    "jsonschema>=4.23,<5.0",
+    "prometheus-client>=0.21,<1.0",
+    "pydantic>=2.7,<3.0",
+    "pydantic-settings>=2.7,<3.0",
+    "referencing>=0.36,<1.0",
+    "typer>=0.16,<1.0",
+    "tzdata>=2024.1",
+    "uvicorn[standard]>=0.34,<1.0",
+]
+
+[project.scripts]
+seacf = "platform_core.cli:app"
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.2,<2.0",
+    "httpx>=0.28,<1.0",
+    "mypy>=1.14,<2.0",
+    "pytest>=8.3,<10.0",
+    "pytest-cov>=6.0,<8.0",
+    "ruff>=0.9,<1.0",
+    "types-jsonschema>=4.23,<5.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/admin_service", "src/platform_core"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/admin_service",
+    "/src/platform_core",
+    "/contracts",
+    "/docs/description/v1/framework.json",
+    "/docs/description/v1/framework.schema.json",
+    "/docs/description/v1/manifest.json",
+    "/docs/description/v1/rubrics.json",
+    "/docs/description/v1/synthetic_regression_cases.jsonl",
+    "/docs/data/sample/synthetic_fixtures.jsonl",
+    "/tests",
+    "/pyproject.toml",
+    "/README.md",
+]
+
+[tool.pytest.ini_options]
+addopts = "--cov=admin_service --cov=platform_core --cov-report=term-missing --strict-markers"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = [".uv-cache", ".uv-python"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

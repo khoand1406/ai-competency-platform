@@ -1,0 +1,35 @@
+{
+  "framework_id": "SEACF",
+  "framework_version": "1.0.1-personal-draft",
+  "status": "DRAFT",
+  "behavioral_validation": "NOT_RUN",
+  "config_validation": "PASS",
+  "canonical_config": "framework.json",
+  "rubric_projection": "rubrics.json",
+  "files": {
+    "README.md": {
+      "sha256": "8f8f46591fcbd10fdf26720f9ff29668cf1d1886ffcbf6a652e54ea13a92f1ea",
+      "bytes": 1403
+    },
+    "framework.json": {
+      "sha256": "293d43d25e6800000ec03d0c4016af5b93cdf0549cccf625001bdb8ba1d7e26d",
+      "bytes": 84918
+    },
+    "framework.schema.json": {
+      "sha256": "6879cb2db0ddd744cbbd1fd9e94eac7e3c473ffb9923535683ecf2e5a1587fe6",
+      "bytes": 41450
+    },
+    "framework.yaml": {
+      "sha256": "fe4814eb47bd3df114643efe14e19ff0021458afc1e209d738f34faa2afd327d",
+      "bytes": 70161
+    },
+    "rubrics.json": {
+      "sha256": "c09017a4cb57c3abd9f5ecd2afccebb62affba91d03be4cece159919cb931306",
+      "bytes": 63577
+    },
+    "rubrics.yaml": {
+      "sha256": "8d486d925f9e650d5326d62f929424498065bbda7c9f98217ecdbc94188c0820",
+      "bytes": 54176
+    }
+  }
+}

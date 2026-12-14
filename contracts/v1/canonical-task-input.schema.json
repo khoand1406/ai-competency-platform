@@ -1,0 +1,476 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:seacf:canonical-task-input:1.0.0",
+  "$defs": {
+    "Array_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata___PydanticGeneralMetadata_pattern____A-Za-z0-9__A-Za-z0-9_____0_127_________MaxLen_max_length_500_": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "Array_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata___PydanticGeneralMetadata_pattern____A-Za-z0-9__A-Za-z0-9_____0_127_________MinLen_min_length_1_": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "Array_AttachmentRef_": {
+      "items": {
+        "$ref": "#/$defs/AttachmentRef"
+      },
+      "type": "array"
+    },
+    "Array_Message__MinLen_min_length_1_": {
+      "items": {
+        "$ref": "#/$defs/Message"
+      },
+      "type": "array"
+    },
+    "Array_TaskType_": {
+      "items": {
+        "$ref": "#/$defs/TaskType"
+      },
+      "type": "array"
+    },
+    "AttachmentRef": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Attachment Id",
+          "type": "string"
+        },
+        "kind": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Kind",
+          "type": "string"
+        },
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "kind",
+        "available"
+      ],
+      "title": "AttachmentRef",
+      "type": "object"
+    },
+    "Completeness": {
+      "enum": [
+        "COMPLETE",
+        "PARTIAL",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "Completion": {
+      "enum": [
+        "IN_PROGRESS",
+        "USER_REPORTED_COMPLETE",
+        "ARTIFACT_VERIFIED_COMPLETE",
+        "ABANDONED",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "Complexity": {
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "Conversation": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0",
+          "default": "1.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "conversation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "source_platform": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Source Platform",
+          "type": "string"
+        },
+        "branch_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Branch Id"
+        },
+        "source_type": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Source Type",
+          "type": "string"
+        },
+        "synthetic": {
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "project_group": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Project Group",
+          "type": "string"
+        },
+        "messages": {
+          "$ref": "#/$defs/Array_Message__MinLen_min_length_1_",
+          "minLength": 1
+        },
+        "normalization_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Normalization Version",
+          "type": "string"
+        },
+        "source_input_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Input Hash"
+        },
+        "privacy_status": {
+          "$ref": "#/$defs/PrivacyStatus",
+          "default": "PENDING"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "source_platform",
+        "branch_id",
+        "source_type",
+        "synthetic",
+        "project_group",
+        "messages",
+        "normalization_version",
+        "source_input_hash"
+      ],
+      "title": "Conversation",
+      "type": "object"
+    },
+    "Message": {
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "content_sanitized": {
+          "title": "Content Sanitized",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/Origin",
+          "default": "UNKNOWN"
+        },
+        "timestamp": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timestamp"
+        },
+        "timestamp_provenance": {
+          "default": "UNKNOWN",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Timestamp Provenance",
+          "type": "string"
+        },
+        "attachment_refs": {
+          "$ref": "#/$defs/Array_AttachmentRef_",
+          "default": []
+        },
+        "redaction_origin": {
+          "default": "UNKNOWN",
+          "enum": [
+            "USER",
+            "SYSTEM",
+            "UNKNOWN",
+            "NONE"
+          ],
+          "title": "Redaction Origin",
+          "type": "string"
+        },
+        "branch_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Id"
+        }
+      },
+      "required": [
+        "message_id",
+        "sequence",
+        "role",
+        "content_sanitized"
+      ],
+      "title": "Message",
+      "type": "object"
+    },
+    "Origin": {
+      "enum": [
+        "USER_AUTHORED",
+        "AI_GENERATED",
+        "TOOL_GENERATED",
+        "COPIED",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "PrivacyStatus": {
+      "enum": [
+        "PENDING",
+        "QUARANTINED",
+        "APPROVED",
+        "REJECTED"
+      ],
+      "type": "string"
+    },
+    "RiskLevel": {
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "Role": {
+      "enum": [
+        "user",
+        "assistant",
+        "tool",
+        "system",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "TaskDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "branch_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Id"
+        },
+        "message_ids": {
+          "$ref": "#/$defs/Array_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata___PydanticGeneralMetadata_pattern____A-Za-z0-9__A-Za-z0-9_____0_127_________MinLen_min_length_1_",
+          "maxLength": 500,
+          "minLength": 1
+        },
+        "context_message_ids": {
+          "$ref": "#/$defs/Array_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata___PydanticGeneralMetadata_pattern____A-Za-z0-9__A-Za-z0-9_____0_127_________MaxLen_max_length_500_",
+          "default": [],
+          "maxLength": 500
+        },
+        "goal": {
+          "pattern": "\\S",
+          "title": "Goal",
+          "type": "string"
+        },
+        "primary_type": {
+          "$ref": "#/$defs/TaskType"
+        },
+        "secondary_types": {
+          "$ref": "#/$defs/Array_TaskType_",
+          "default": []
+        },
+        "complexity": {
+          "$ref": "#/$defs/Complexity",
+          "default": "UNKNOWN"
+        },
+        "risk_level": {
+          "$ref": "#/$defs/RiskLevel",
+          "default": "UNKNOWN"
+        },
+        "completion_status": {
+          "$ref": "#/$defs/Completion",
+          "default": "UNKNOWN"
+        },
+        "context_completeness": {
+          "$ref": "#/$defs/Completeness",
+          "default": "UNKNOWN"
+        },
+        "source_type": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Source Type",
+          "type": "string"
+        },
+        "synthetic": {
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "event_time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Time"
+        },
+        "timestamp_provenance": {
+          "default": "UNKNOWN",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Timestamp Provenance",
+          "type": "string"
+        },
+        "boundary_reason": {
+          "pattern": "\\S",
+          "title": "Boundary Reason",
+          "type": "string"
+        },
+        "classification_reason": {
+          "pattern": "\\S",
+          "title": "Classification Reason",
+          "type": "string"
+        },
+        "source_input_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Input Hash"
+        },
+        "source_privacy_status": {
+          "$ref": "#/$defs/PrivacyStatus",
+          "default": "PENDING"
+        }
+      },
+      "required": [
+        "task_id",
+        "conversation_id",
+        "message_ids",
+        "goal",
+        "primary_type",
+        "source_type",
+        "synthetic",
+        "boundary_reason",
+        "classification_reason"
+      ],
+      "title": "TaskDraft",
+      "type": "object"
+    },
+    "TaskType": {
+      "enum": [
+        "REQ",
+        "DES",
+        "IMP",
+        "DBG",
+        "TST",
+        "REV",
+        "OPS",
+        "LRN",
+        "OTHER",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "conversation": {
+      "$ref": "#/$defs/Conversation"
+    },
+    "task": {
+      "$ref": "#/$defs/TaskDraft"
+    }
+  },
+  "required": [
+    "schema_version",
+    "conversation",
+    "task"
+  ],
+  "title": "CanonicalTaskInput",
+  "type": "object"
+}

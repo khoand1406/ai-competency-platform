@@ -1,0 +1,56 @@
+{
+  "approved_conversations": 55,
+  "original_staged_conversations": 45,
+  "original_holds": 10,
+  "new_holds": 7,
+  "total_holds": 17,
+  "segmented_conversations": 38,
+  "proposed_episodes": 82,
+  "episode_messages": 808,
+  "calibration_proposed": 24,
+  "benchmark_proposed": 16,
+  "reserve": 42,
+  "type_distribution_all": {
+    "LRN": 29,
+    "REV": 6,
+    "IMP": 17,
+    "OPS": 4,
+    "REQ": 5,
+    "DES": 7,
+    "DBG": 13,
+    "OTHER": 1
+  },
+  "type_distribution_calibration": {
+    "LRN": 3,
+    "REV": 2,
+    "IMP": 8,
+    "OPS": 2,
+    "REQ": 2,
+    "DES": 2,
+    "DBG": 5
+  },
+  "type_distribution_benchmark": {
+    "IMP": 5,
+    "DBG": 6,
+    "REV": 3,
+    "DES": 1,
+    "OPS": 1
+  },
+  "calibration_groups": [
+    "general_deployment",
+    "general_learning",
+    "java_course",
+    "node_learning",
+    "portfolio",
+    "rail_simulation"
+  ],
+  "benchmark_groups": [
+    "algorithm_exercises",
+    "chat_app",
+    "recipe_management"
+  ],
+  "original_normalized_sha256": "683efadf04e581e656f3ee7f173cd0b12482050cbf805ddcac2b45c52b83d4a1",
+  "privacy_manual_verified": 0,
+  "human_annotation_completed": 0,
+  "benchmark_frozen": false
+}

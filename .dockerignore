@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!README.md
+!src/
+!src/admin_service/
+!src/admin_service/**
+!src/platform_core/
+!src/platform_core/**
+**/__pycache__
+**/.env*

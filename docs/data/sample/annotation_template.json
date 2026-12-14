@@ -1,0 +1,187 @@
+{
+  "task_id": "REPLACE_ME",
+  "synthetic": false,
+  "reviewer_id": "self-r1",
+  "rubric_version": "1.0.0-personal-draft",
+  "adjudication_status": "NOT_ADJUDICATED",
+  "ratings": [
+    {
+      "criterion_id": "PU01",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "PU05",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "AD01",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "AD02",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CE01",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CE05",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CO01",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CO05",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CV02",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CV03",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "CV04",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "ED01",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "ED04",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "LI01",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "LI03",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    },
+    {
+      "criterion_id": "RS02",
+      "applicability": null,
+      "status": null,
+      "rating": null,
+      "matched_anchor": null,
+      "source_message_ids": [],
+      "quote": null,
+      "rationale": "",
+      "limitations": ""
+    }
+  ],
+  "risk_findings": [],
+  "notes": "Mẫu trống; null ở applicability/status chỉ là chưa gán nhãn, không phải hợp đồng kết quả."
+}

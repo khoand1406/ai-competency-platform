@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:seacf:criterion-rating:1.0.0",
+  "$defs": {
+    "Applicability": {
+      "enum": ["APPLICABLE", "NOT_APPLICABLE", "UNDETERMINED"],
+      "type": "string"
+    },
+    "RatingStatus": {
+      "enum": [
+        "ASSESSED",
+        "INSUFFICIENT_EVIDENCE",
+        "NOT_APPLICABLE",
+        "APPLICABILITY_UNDETERMINED",
+        "NEEDS_REVIEW"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A proposed rating with local invariants, before evidence validation.",
+  "properties": {
+    "task_id": {"pattern": "\\S", "title": "Task Id", "type": "string"},
+    "criterion_id": {"pattern": "\\S", "title": "Criterion Id", "type": "string"},
+    "framework_version": {"pattern": "\\S", "title": "Framework Version", "type": "string"},
+    "rubric_version": {"pattern": "\\S", "title": "Rubric Version", "type": "string"},
+    "applicability": {"$ref": "#/$defs/Applicability"},
+    "applicability_reason": {"pattern": "\\S", "title": "Applicability Reason", "type": "string"},
+    "status": {"$ref": "#/$defs/RatingStatus"},
+    "rating": {
+      "anyOf": [{"maximum": 4, "minimum": 0, "type": "integer"}, {"type": "null"}],
+      "title": "Rating"
+    },
+    "matched_anchor": {
+      "anyOf": [{"type": "string"}, {"type": "null"}],
+      "title": "Matched Anchor"
+    },
+    "evidence_ids": {
+      "items": {"pattern": "\\S", "type": "string"},
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "counter_evidence_ids": {
+      "items": {"pattern": "\\S", "type": "string"},
+      "title": "Counter Evidence Ids",
+      "type": "array"
+    },
+    "rationale": {"pattern": "\\S", "title": "Rationale", "type": "string"},
+    "limitations": {"title": "Limitations", "type": "string"},
+    "review_required": {"title": "Review Required", "type": "boolean"}
+  },
+  "required": [
+    "task_id",
+    "criterion_id",
+    "framework_version",
+    "rubric_version",
+    "applicability",
+    "applicability_reason",
+    "status",
+    "rating",
+    "matched_anchor",
+    "evidence_ids",
+    "counter_evidence_ids",
+    "rationale",
+    "limitations",
+    "review_required"
+  ],
+  "title": "CriterionRating",
+  "type": "object"
+}
