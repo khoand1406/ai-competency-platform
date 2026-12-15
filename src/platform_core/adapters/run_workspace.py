@@ -72,6 +72,104 @@ class _Tombstone(TaskModel):
     deleted_at: str
 
 
+def _mandatory_stages_succeeded(latest: dict[str, Attempt]) -> bool:
+    if not latest.keys() >= _MANDATORY_BEFORE_COMMIT:
+        return False
+    return all(latest[stage].status == "SUCCEEDED" for stage in _MANDATORY_BEFORE_COMMIT)
+
+
+def _verify_rating_verification(
+    manifest: RunManifest,
+    artifact: FinalArtifact,
+    result: dict[str, Any],
+) -> None:
+    verification = artifact.verification
+    positions = {row.stage: i for i, row in enumerate(manifest.attempts)}
+    invalid_verification = (
+        verification is None
+        or verification.judge_hash != digest(result["judge"])
+        or len(verification.decisions) != len(artifact.judge.ratings)
+        or {row.criterion_id for row in verification.decisions}
+        != {row.criterion_id for row in artifact.judge.ratings}
+        or any(row.decision != "PASS" for row in verification.decisions)
+        or not positions["S06"] < positions["S07"] < positions["S08"]
+    )
+    if invalid_verification:
+        raise EvaluationError("PERSIST_FAILED", "Rating lacks a matching passing verification.")
+
+
+def _verify_integrity_binding(
+    artifact: FinalArtifact,
+    latest: dict[str, Attempt],
+) -> None:
+    if latest["S04"].output_hash != digest(artifact.resolved_evidence):
+        raise EvaluationError(
+            "PERSIST_FAILED", "Resolved evidence does not match integrity output."
+        )
+    if (latest["S04"].index, latest["S04"].input_hash) != (
+        latest["S03"].index,
+        latest["S03"].input_hash,
+    ):
+        raise EvaluationError("PERSIST_FAILED", "Integrity is not bound to the latest extraction.")
+
+
+def _verify_coaching(
+    artifact: FinalArtifact,
+    latest: dict[str, Attempt],
+    result: dict[str, Any],
+) -> None:
+    coach_stage = latest.get("S10")
+    invalid_coaching = (
+        coach_stage is None
+        or (
+            coach_stage.status == "SUCCEEDED"
+            and coach_stage.output_hash != digest(result["coaching"])
+        )
+        or (coach_stage.status != "SUCCEEDED" and artifact.coaching)
+    )
+    if invalid_coaching:
+        raise EvaluationError("PERSIST_FAILED", "Coaching does not match its recorded output.")
+
+
+def _verify_hardened_result(
+    manifest: RunManifest,
+    artifact: FinalArtifact,
+    latest: dict[str, Attempt],
+    result: dict[str, Any],
+) -> None:
+    _verify_rating_verification(manifest, artifact, result)
+    _verify_integrity_binding(artifact, latest)
+    _verify_coaching(artifact, latest, result)
+
+
+def _verify_saved_stage_outputs(
+    directory: Path,
+    manifest: RunManifest,
+    fields: dict[str, str],
+) -> None:
+    saved = _read(directory / _STAGE_OUTPUTS_FILE_NAME, _SafeOutputs)
+    for row in manifest.attempts:
+        if row.stage not in fields or row.status != "SUCCEEDED":
+            continue
+        output = saved.attempts.get(f"{row.stage}-{row.index}")
+        if output is None or digest(output) != row.output_hash:
+            raise EvaluationError(
+                "PERSIST_FAILED", "A validated stage output checksum does not match."
+            )
+
+
+def _verify_result_stage_hashes(
+    artifact: FinalArtifact,
+    latest: dict[str, Attempt],
+    fields: dict[str, str],
+) -> None:
+    result = artifact.payload()
+    for stage, field in fields.items():
+        row = latest[stage]
+        if digest(result[field]) != row.output_hash:
+            raise EvaluationError("PERSIST_FAILED", "Result does not match validated stage output.")
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -287,10 +385,9 @@ class RunWorkspace:
         require_hardening: bool = False,
     ) -> None:
         latest: dict[str, Attempt] = {row.stage: row for row in manifest.attempts}
-        if not latest.keys() >= _MANDATORY_BEFORE_COMMIT or any(
-            latest[stage].status != "SUCCEEDED" for stage in _MANDATORY_BEFORE_COMMIT
-        ):
+        if not _mandatory_stages_succeeded(latest):
             raise EvaluationError("PERSIST_FAILED", "Mandatory stages have not all succeeded.")
+
         score_hash = latest["S09"].output_hash
         hardened = (
             require_hardening
@@ -306,62 +403,15 @@ class RunWorkspace:
             require_hardening or manifest.pipeline_version != "1.0.0" or score_hash is not None
         ) and score_hash != digest(score_output):
             raise EvaluationError("PERSIST_FAILED", "Result score does not match recorded scoring.")
-        saved = _read(directory / _STAGE_OUTPUTS_FILE_NAME, _SafeOutputs)
+
         result = artifact.payload()
         fields = dict(_PROVIDER_OUTPUT_FIELDS)
         if hardened:
-            verification = artifact.verification
-            positions = {row.stage: i for i, row in enumerate(manifest.attempts)}
-            if (
-                verification is None
-                or verification.judge_hash != digest(result["judge"])
-                or len(verification.decisions) != len(artifact.judge.ratings)
-                or {row.criterion_id for row in verification.decisions}
-                != {row.criterion_id for row in artifact.judge.ratings}
-                or any(row.decision != "PASS" for row in verification.decisions)
-                or not positions["S06"] < positions["S07"] < positions["S08"]
-            ):
-                raise EvaluationError(
-                    "PERSIST_FAILED", "Rating lacks a matching passing verification."
-                )
-            if latest["S04"].output_hash != digest(artifact.resolved_evidence):
-                raise EvaluationError(
-                    "PERSIST_FAILED", "Resolved evidence does not match integrity output."
-                )
-            if (latest["S04"].index, latest["S04"].input_hash) != (
-                latest["S03"].index,
-                latest["S03"].input_hash,
-            ):
-                raise EvaluationError(
-                    "PERSIST_FAILED", "Integrity is not bound to the latest extraction."
-                )
-            coach_stage = latest.get("S10")
-            if (
-                coach_stage is None
-                or (
-                    coach_stage.status == "SUCCEEDED"
-                    and coach_stage.output_hash != digest(result["coaching"])
-                )
-                or (coach_stage.status != "SUCCEEDED" and artifact.coaching)
-            ):
-                raise EvaluationError(
-                    "PERSIST_FAILED", "Coaching does not match its recorded output."
-                )
+            _verify_hardened_result(manifest, artifact, latest, result)
             fields["S07"] = "verification"
-        for row in manifest.attempts:
-            if row.stage not in fields or row.status != "SUCCEEDED":
-                continue
-            output = saved.attempts.get(f"{row.stage}-{row.index}")
-            if output is None or digest(output) != row.output_hash:
-                raise EvaluationError(
-                    "PERSIST_FAILED", "A validated stage output checksum does not match."
-                )
-        for stage, field in fields.items():
-            row = latest[stage]
-            if digest(result[field]) != row.output_hash:
-                raise EvaluationError(
-                    "PERSIST_FAILED", "Result does not match validated stage output."
-                )
+
+        _verify_saved_stage_outputs(directory, manifest, fields)
+        _verify_result_stage_hashes(artifact, latest, fields)
 
     def _load(self, run_id: str) -> tuple[RunManifest, FinalArtifact]:
         directory = self._directory(run_id)
