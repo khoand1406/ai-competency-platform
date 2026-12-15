@@ -1,5 +1,7 @@
 """Local run lifecycle, audit ledger, and accepted artifact contracts."""
 
+from contextlib import AbstractContextManager
+from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 from platform_core.domain.models.evaluation import RunPin
@@ -13,6 +15,7 @@ from platform_core.evaluation.evaluation_context import (
     SemanticOutput,
     Stage,
     TaskContext,
+    VerificationOutput,
 )
 from platform_core.task.models import Array, Digest, NonBlank, OpaqueId, TaskModel
 
@@ -76,14 +79,22 @@ class FinalArtifact(TaskModel):
     extraction: ExtractOutput
     semantic: SemanticOutput
     judge: JudgeOutput
+    verification: VerificationOutput | None = None
     risk: RiskOutput
     resolved_evidence: Array[dict[str, Any]]
     risk_report: dict[str, Any]
     score: dict[str, Any]
     coaching: Array[CoachingItem]
 
+    def payload(self) -> dict[str, Any]:
+        """Preserve the checksum representation of earlier artifacts without S07 output."""
+        return self.model_dump(
+            mode="json", exclude={"verification"} if self.verification is None else None
+        )
+
 
 class RunStore(Protocol):
+    def writer(self, run_id: str) -> AbstractContextManager[None]: ...
     def begin(self, manifest: RunManifest) -> None: ...
     def update(self, manifest: RunManifest) -> None: ...
     def save_stage_output(
@@ -94,3 +105,32 @@ class RunStore(Protocol):
         output: TaskModel,
     ) -> None: ...
     def commit(self, manifest: RunManifest, artifact: FinalArtifact) -> RunManifest: ...
+
+
+def terminal_manifest(
+    manifest: RunManifest,
+    status: Literal["FAILED", "INCOMPLETE", "CANCELLED"],
+    code: str,
+) -> RunManifest:
+    stamp = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    attempts = tuple(
+        row.model_copy(
+            update={
+                "status": "CANCELLED" if status == "CANCELLED" else "FAILED",
+                "error_code": code,
+                "ended_at": stamp,
+            }
+        )
+        if row.status == "STARTED"
+        else row
+        for row in manifest.attempts
+    )
+    return manifest.model_copy(
+        update={
+            "status": status,
+            "ended_at": stamp,
+            "error_code": code,
+            "attempts": attempts,
+            "result_hash": None,
+        }
+    )

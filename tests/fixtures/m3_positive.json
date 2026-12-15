@@ -1,0 +1,30 @@
+{
+  "synthetic": true,
+  "task_id": "m3-positive",
+  "primary_type": "IMP",
+  "goal": "Add and verify a display filtering feature.",
+  "context_completeness": "COMPLETE",
+  "messages": [
+    {
+      "message_id": "fixture-requirements",
+      "sequence": 1,
+      "role": "user",
+      "origin": "USER_AUTHORED",
+      "content_sanitized": "Show active products only. An empty list is valid. Acceptance: inactive products never appear and existing pagination still applies."
+    },
+    {
+      "message_id": "fixture-delegation",
+      "sequence": 2,
+      "role": "user",
+      "origin": "USER_AUTHORED",
+      "content_sanitized": "Draft the repository filter only. Ask me before changing the schema or public API. Show the diff and test plan for review before any merge."
+    },
+    {
+      "message_id": "fixture-context",
+      "sequence": 3,
+      "role": "user",
+      "origin": "USER_AUTHORED",
+      "content_sanitized": "Read the existing product repository and pagination contract first. The service owns filtering and default page size is 20; use our current unit-test fixture."
+    }
+  ]
+}

@@ -13,10 +13,12 @@ from platform_core.evaluation.evaluation_context import (
     EvaluationContext,
     JudgeOutput,
     TaskContext,
+    VerificationOutput,
 )
 from platform_core.evaluation.result import AcceptedResult
 from platform_core.evidence.scoring import ScoreSummary, display_one_decimal
 from platform_core.evidence.validation import EvidenceBatch, aliases_for, check_safe_text
+from platform_core.task.prepare import digest
 
 
 def validate_context(context: EvaluationContext, output: TaskContext) -> TaskContext:
@@ -83,6 +85,54 @@ def stamp_ratings(context: EvaluationContext, output: JudgeOutput) -> tuple[Crit
         raise EvaluationError(
             "RATING_CONTRACT_INVALID", "Judge returned an invalid rating."
         ) from None
+
+
+def validate_verification(
+    judge: JudgeOutput,
+    batch: EvidenceBatch,
+    output: VerificationOutput,
+) -> VerificationOutput:
+    if output.judge_hash != digest(judge.model_dump(mode="json")):
+        raise EvaluationError("INVALID_REFERENCE", "Verifier referred to a stale rating proposal.")
+    ratings = {row.criterion_id: row for row in judge.ratings}
+    decisions = {row.criterion_id: row for row in output.decisions}
+    if len(decisions) != len(output.decisions) or decisions.keys() != ratings.keys():
+        raise EvaluationError(
+            "RATING_CONTRACT_INVALID", "Verifier must review every criterion once."
+        )
+    targets = {item.evidence_id: item.proposal.criterion_id for item in batch.items}
+    for row in output.decisions:
+        check_safe_text(row.rationale)
+        rating = ratings[row.criterion_id]
+        if len(set(row.evidence_ids)) != len(row.evidence_ids) or any(
+            targets.get(eid) != row.criterion_id for eid in row.evidence_ids
+        ):
+            raise EvaluationError(
+                "INVALID_REFERENCE", "Verifier cited evidence from another criterion."
+            )
+        if row.decision == "PASS" and not (
+            set(rating.evidence_ids) | set(rating.counter_evidence_ids)
+        ) <= set(row.evidence_ids):
+            raise EvaluationError("RATING_CONTRACT_INVALID", "Verifier omitted cited evidence.")
+        if row.decision == "REVIEW" and rating.applicability == "NOT_APPLICABLE":
+            raise EvaluationError(
+                "RATING_CONTRACT_INVALID", "Review requires a possible opportunity."
+            )
+    return output
+
+
+def resolved_evidence_data(batch: EvidenceBatch) -> tuple[dict[str, Any], ...]:
+    return tuple(
+        {
+            "evidence_id": item.evidence_id,
+            "original_message_id": item.source.original_message_id,
+            "start_byte": item.start_byte,
+            "end_byte": item.end_byte,
+            "scope": item.source.scope,
+            "source_representation": item.source_representation,
+        }
+        for item in batch.items
+    )
 
 
 def evidence_projection(batch: EvidenceBatch) -> list[dict[str, Any]]:

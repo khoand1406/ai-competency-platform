@@ -21,6 +21,7 @@ from platform_core.evaluation.prompts import task_projection
 from platform_core.evaluation.result import validate_result
 from platform_core.evaluation.run_records import FinalArtifact
 from platform_core.evaluation.stage_validation import score_data, stamp_ratings
+from platform_core.evaluation.trace import criterion_trace
 from platform_core.evidence.scoring import ProfileFilter, score_profile
 from platform_core.evidence.validation import validate_evidence
 from platform_core.framework.registry import FrameworkError, load_framework
@@ -144,11 +145,31 @@ def evaluate(
         raise _eval_error(EvaluationError("CANCELLED", "Run cancelled."), run_id) from None
 
 
+@app.command("trace")
+def trace_rating(
+    run_id: Annotated[str, typer.Option("--run")],
+    criterion_id: Annotated[str, typer.Option("--criterion")],
+    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Explain a committed rating and its evidence trail."""
+    try:
+        manifest, artifact, history = RunWorkspace(workspace).load_rating_audit(run_id)
+        framework = load_framework(framework_path)
+        typer.echo(
+            json.dumps(criterion_trace(manifest, artifact, framework, criterion_id, history))
+        )
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error)), run_id) from None
+    except EvaluationError as error:
+        raise _eval_error(error, run_id) from None
+
+
 def _export_text(artifact: FinalArtifact, format_name: str) -> str:
     if format_name == "json":
-        return artifact.model_dump_json(indent=2) + "\n"
+        return json.dumps(artifact.payload(), ensure_ascii=False, indent=2) + "\n"
     if format_name == "jsonl":
-        return artifact.model_dump_json() + "\n"
+        return json.dumps(artifact.payload(), ensure_ascii=False) + "\n"
     entries = [
         (row.criterion_id, row.status, row.rating, row.matched_anchor)
         for row in artifact.judge.ratings
@@ -209,6 +230,27 @@ def delete_task(
         typer.echo(json.dumps({"task_revisions_deleted": revisions, "runs_deleted": runs}))
     except EvaluationError as error:
         raise _eval_error(error) from None
+
+
+@app.command("recover")
+def recover_run(
+    run_id: Annotated[str, typer.Option("--run")],
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Close an interrupted local run before starting a new evaluation."""
+    try:
+        manifest = RunWorkspace(workspace).recover(run_id)
+        typer.echo(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "status": manifest.status,
+                    "error_code": manifest.error_code,
+                }
+            )
+        )
+    except EvaluationError as error:
+        raise _eval_error(error, run_id) from None
 
 
 @app.command("profile")

@@ -108,7 +108,9 @@ def _default(stage: ProviderStage, data: dict[str, Any]) -> dict[str, Any]:
                     "rating": None,
                     "matched_anchor": None,
                     "evidence_ids": [],
-                    "counter_evidence_ids": [],
+                    "counter_evidence_ids": data.get("review_requirements", {}).get(
+                        row["criterion_id"], []
+                    ),
                     "rationale": "No supported rating was supplied by the fake.",
                     "limitations": "For pipeline testing only.",
                     "review_required": row["criterion_id"] in data["review_criteria"]
@@ -116,6 +118,23 @@ def _default(stage: ProviderStage, data: dict[str, Any]) -> dict[str, Any]:
                 }
                 for row in data["decisions"]
             ]
+        }
+    if stage == "S07":
+        return {
+            "judge_hash": data["judge_hash"],
+            "decisions": [
+                {
+                    "criterion_id": row["criterion_id"],
+                    "decision": "REVIEW" if row["status"] == "ASSESSED" else "PASS",
+                    "rationale": (
+                        "A scored claim needs a scripted verification decision."
+                        if row["status"] == "ASSESSED"
+                        else "The offline default accepts abstention."
+                    ),
+                    "evidence_ids": row["evidence_ids"] + row["counter_evidence_ids"],
+                }
+                for row in data["ratings"]
+            ],
         }
     return {
         "screens": [

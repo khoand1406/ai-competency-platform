@@ -17,6 +17,7 @@ from platform_core.task.models import (
     Array,
     Completeness,
     Completion,
+    Digest,
     NonBlank,
     OpaqueId,
     TaskModel,
@@ -24,7 +25,7 @@ from platform_core.task.models import (
     TaskType,
 )
 
-type ProviderStage = Literal["S01", "S02", "S03", "S05", "S06", "S08"]
+type ProviderStage = Literal["S01", "S02", "S03", "S05", "S06", "S07", "S08"]
 type Stage = Literal[
     "S00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11"
 ]
@@ -86,6 +87,18 @@ class ProposedRating(TaskModel):
 
 class JudgeOutput(TaskModel):
     ratings: Array[ProposedRating]
+
+
+class RatingVerification(TaskModel):
+    criterion_id: OpaqueId
+    decision: Literal["PASS", "REVISE", "REVIEW"]
+    rationale: NonBlank
+    evidence_ids: Array[OpaqueId] = ()
+
+
+class VerificationOutput(TaskModel):
+    judge_hash: Digest
+    decisions: Array[RatingVerification]
 
 
 class RiskOutput(TaskModel):

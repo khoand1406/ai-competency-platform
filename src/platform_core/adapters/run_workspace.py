@@ -1,12 +1,14 @@
 """Local run ledger, atomic commit, explicit selection, and deletion."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from filelock import FileLock
-from pydantic import Field
+from filelock import FileLock, Timeout
+from pydantic import Field, ValidationError
 
 from platform_core.adapters.task_workspace import (
     MAX_REVISIONS,
@@ -16,16 +18,31 @@ from platform_core.adapters.task_workspace import (
     _write,
 )
 from platform_core.evaluation.errors import EvaluationError
-from platform_core.evaluation.evaluation_context import Stage
-from platform_core.evaluation.run_records import FinalArtifact, RunManifest
+from platform_core.evaluation.evaluation_context import Stage, VerificationOutput
+from platform_core.evaluation.prompts import PIPELINE_VERSION
+from platform_core.evaluation.run_records import (
+    Attempt,
+    FinalArtifact,
+    RunManifest,
+    terminal_manifest,
+)
 from platform_core.task.errors import TaskError
 from platform_core.task.models import Digest, TaskModel, TaskSnapshot
 from platform_core.task.prepare import digest
 
 _RUN_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
-_MANIFEST_FILE_NAME= "manifest.json"
+_MANIFEST_FILE_NAME = "manifest.json"
 _STAGE_OUTPUTS_FILE_NAME = "stage-outputs.json"
 _RESULT_FILE_NAME = "result.json"
+_PROVIDER_OUTPUT_FIELDS = {
+    "S01": "context",
+    "S02": "applicability",
+    "S03": "extraction",
+    "S05": "semantic",
+    "S06": "judge",
+    "S08": "risk",
+}
+_MANDATORY_BEFORE_COMMIT = frozenset(f"S{i:02}" for i in range(10))
 _RESERVED_NAMES = {
     "con",
     "prn",
@@ -73,6 +90,8 @@ class RunWorkspace:
             self.runs = _safe_path(self.root / "runs")
             self.runs.mkdir(mode=0o700, exist_ok=True)
             self.lock = FileLock(_safe_path(self.root / ".task.lock"), timeout=5)
+            self._writers = _safe_path(self.root / ".run-locks")
+            self._writers.mkdir(mode=0o700, exist_ok=True)
             self.selections = self.root / "run-selections.json"
         except (TaskError, OSError) as error:
             raise _blocked(error) from None
@@ -89,6 +108,46 @@ class RunWorkspace:
         if manifest.pin.run_id != directory.name:
             raise EvaluationError("PERSIST_FAILED", "Run manifest identity mismatch.")
         return manifest
+
+    @contextmanager
+    def writer(self, run_id: str) -> Iterator[None]:
+        """Hold a per-run OS lock while its evaluator can write."""
+        self._directory(run_id)
+        try:
+            lock = FileLock(_safe_path(self._writers / f"{run_id}.lock"), timeout=0)
+            lock.acquire()
+        except Timeout:
+            raise EvaluationError("RUN_ACTIVE", "Another evaluator owns the run.") from None
+        except (OSError, TaskError) as error:
+            raise _blocked(error) from None
+        try:
+            yield
+        finally:
+            lock.release()
+
+    def recover(self, run_id: str) -> RunManifest:
+        """Close an interrupted run without resuming or publishing its artifacts."""
+        try:
+            with self.writer(run_id), self.lock:
+                directory = self._directory(run_id)
+                manifest = self._manifest(directory)
+                self.tasks._ensure_live(manifest.task_key)
+                if manifest.status == "COMPLETED":
+                    return self._load(run_id)[0]
+                if manifest.status != "RUNNING":
+                    return manifest
+                if manifest.pipeline_version != PIPELINE_VERSION:
+                    raise EvaluationError("VERSION_MISMATCH", "This run predates the writer lock.")
+                partial = any(
+                    row.stage != "S00" and row.status == "SUCCEEDED" for row in manifest.attempts
+                )
+                end = terminal_manifest(
+                    manifest, "INCOMPLETE" if partial else "FAILED", "RUN_INTERRUPTED"
+                )
+                _write(directory / _MANIFEST_FILE_NAME, end)
+                return end
+        except (TaskError, OSError) as error:
+            raise _blocked(error) from None
 
     def begin(self, manifest: RunManifest) -> None:
         try:
@@ -158,7 +217,7 @@ class RunWorkspace:
             with self.lock:
                 directory = self._running(manifest)
                 path = _safe_path(directory / _STAGE_OUTPUTS_FILE_NAME)
-                if not any(
+                if self._manifest(directory) != manifest or not any(
                     row.stage == stage and row.index == index and row.status == "STARTED"
                     for row in manifest.attempts
                 ):
@@ -187,26 +246,20 @@ class RunWorkspace:
                     artifact.pin != manifest.pin
                     or last.stage != "S11"
                     or last.status != "STARTED"
-                    or not {f"S{i:02}" for i in range(10)}
-                    <= {row.stage for row in manifest.attempts if row.status == "SUCCEEDED"}
+                    or any(row.status in {"STARTED", "CANCELLED"} for row in manifest.attempts[:-1])
                 ):
                     raise EvaluationError(
                         "PERSIST_FAILED", "Mandatory stages have not all succeeded."
                     )
-                saved = _read(directory / _STAGE_OUTPUTS_FILE_NAME, _SafeOutputs)
-                if any(
-                    row.status == "SUCCEEDED"
-                    and row.output_hash is not None
-                    and digest(saved.attempts.get(f"{row.stage}-{row.index}")) != row.output_hash
-                    for row in manifest.attempts
-                ):
+                checksum = digest(artifact.payload())
+                if self._manifest(directory) != manifest or last.input_hash != checksum:
                     raise EvaluationError(
-                        "PERSIST_FAILED", "Validated stage output checksum does not match."
+                        "PERSIST_FAILED", "Commit does not match the durable ledger."
                     )
-                checksum = digest(artifact.model_dump(mode="json"))
+                self._verify_stages(directory, manifest, artifact, require_hardening=True)
                 _write(directory / _RESULT_FILE_NAME, artifact)
                 reread = _read(directory / _RESULT_FILE_NAME, FinalArtifact)
-                if digest(reread.model_dump(mode="json")) != checksum:
+                if digest(reread.payload()) != checksum:
                     raise EvaluationError("PERSIST_FAILED", "Result checksum verification failed.")
                 stamp = _now()
                 commit_attempt = last.model_copy(
@@ -225,24 +278,149 @@ class RunWorkspace:
         except (TaskError, OSError) as error:
             raise _blocked(error) from None
 
+    @staticmethod
+    def _verify_stages(
+        directory: Path,
+        manifest: RunManifest,
+        artifact: FinalArtifact,
+        *,
+        require_hardening: bool = False,
+    ) -> None:
+        latest: dict[str, Attempt] = {row.stage: row for row in manifest.attempts}
+        if not latest.keys() >= _MANDATORY_BEFORE_COMMIT or any(
+            latest[stage].status != "SUCCEEDED" for stage in _MANDATORY_BEFORE_COMMIT
+        ):
+            raise EvaluationError("PERSIST_FAILED", "Mandatory stages have not all succeeded.")
+        score_hash = latest["S09"].output_hash
+        hardened = (
+            require_hardening
+            or manifest.pipeline_version == PIPELINE_VERSION
+            or artifact.verification is not None
+        )
+        score_output = (
+            {"score": artifact.score, "risk_report": artifact.risk_report}
+            if hardened
+            else artifact.score
+        )
+        if (
+            require_hardening or manifest.pipeline_version != "1.0.0" or score_hash is not None
+        ) and score_hash != digest(score_output):
+            raise EvaluationError("PERSIST_FAILED", "Result score does not match recorded scoring.")
+        saved = _read(directory / _STAGE_OUTPUTS_FILE_NAME, _SafeOutputs)
+        result = artifact.payload()
+        fields = dict(_PROVIDER_OUTPUT_FIELDS)
+        if hardened:
+            verification = artifact.verification
+            positions = {row.stage: i for i, row in enumerate(manifest.attempts)}
+            if (
+                verification is None
+                or verification.judge_hash != digest(result["judge"])
+                or len(verification.decisions) != len(artifact.judge.ratings)
+                or {row.criterion_id for row in verification.decisions}
+                != {row.criterion_id for row in artifact.judge.ratings}
+                or any(row.decision != "PASS" for row in verification.decisions)
+                or not positions["S06"] < positions["S07"] < positions["S08"]
+            ):
+                raise EvaluationError(
+                    "PERSIST_FAILED", "Rating lacks a matching passing verification."
+                )
+            if latest["S04"].output_hash != digest(artifact.resolved_evidence):
+                raise EvaluationError(
+                    "PERSIST_FAILED", "Resolved evidence does not match integrity output."
+                )
+            if (latest["S04"].index, latest["S04"].input_hash) != (
+                latest["S03"].index,
+                latest["S03"].input_hash,
+            ):
+                raise EvaluationError(
+                    "PERSIST_FAILED", "Integrity is not bound to the latest extraction."
+                )
+            coach_stage = latest.get("S10")
+            if (
+                coach_stage is None
+                or (
+                    coach_stage.status == "SUCCEEDED"
+                    and coach_stage.output_hash != digest(result["coaching"])
+                )
+                or (coach_stage.status != "SUCCEEDED" and artifact.coaching)
+            ):
+                raise EvaluationError(
+                    "PERSIST_FAILED", "Coaching does not match its recorded output."
+                )
+            fields["S07"] = "verification"
+        for row in manifest.attempts:
+            if row.stage not in fields or row.status != "SUCCEEDED":
+                continue
+            output = saved.attempts.get(f"{row.stage}-{row.index}")
+            if output is None or digest(output) != row.output_hash:
+                raise EvaluationError(
+                    "PERSIST_FAILED", "A validated stage output checksum does not match."
+                )
+        for stage, field in fields.items():
+            row = latest[stage]
+            if digest(result[field]) != row.output_hash:
+                raise EvaluationError(
+                    "PERSIST_FAILED", "Result does not match validated stage output."
+                )
+
     def _load(self, run_id: str) -> tuple[RunManifest, FinalArtifact]:
         directory = self._directory(run_id)
         manifest = self._manifest(directory)
         self.tasks._ensure_live(manifest.task_key)
         if manifest.status != "COMPLETED" or manifest.result_hash is None:
             raise EvaluationError("PERSIST_FAILED", "Run has no committed result.")
+        last = manifest.attempts[-1] if manifest.attempts else None
+        if (
+            last is None
+            or last.stage != "S11"
+            or last.status != "SUCCEEDED"
+            or last.output_hash != manifest.result_hash
+            or any(row.status in {"STARTED", "CANCELLED"} for row in manifest.attempts)
+        ):
+            raise EvaluationError("PERSIST_FAILED", "Run has no valid commit attempt.")
         artifact = _read(directory / _RESULT_FILE_NAME, FinalArtifact)
         if (
             artifact.pin != manifest.pin
-            or digest(artifact.model_dump(mode="json")) != manifest.result_hash
+            or digest(artifact.payload()) != manifest.result_hash
+            or last.input_hash != manifest.result_hash
         ):
             raise EvaluationError("PERSIST_FAILED", "Committed result checksum does not match.")
+        self._verify_stages(directory, manifest, artifact)
         return manifest, artifact
 
     def load(self, run_id: str) -> tuple[RunManifest, FinalArtifact]:
         try:
             with self.lock:
                 return self._load(run_id)
+        except (TaskError, OSError) as error:
+            raise _blocked(error) from None
+
+    def load_rating_audit(
+        self,
+        run_id: str,
+    ) -> tuple[RunManifest, FinalArtifact, tuple[tuple[int, VerificationOutput], ...]]:
+        try:
+            with self.lock:
+                manifest, artifact = self._load(run_id)
+                if artifact.verification is None:
+                    return manifest, artifact, ()
+                path = self._directory(run_id) / _STAGE_OUTPUTS_FILE_NAME
+                saved = _read(path, _SafeOutputs)
+                verification = []
+                for row in manifest.attempts:
+                    if row.stage != "S07" or row.status != "SUCCEEDED":
+                        continue
+                    output = saved.attempts.get(f"S07-{row.index}")
+                    if output is None or digest(output) != row.output_hash:
+                        raise EvaluationError(
+                            "PERSIST_FAILED", "Stored verification history changed."
+                        )
+                    verification.append((row.index, VerificationOutput.model_validate(output)))
+                return manifest, artifact, tuple(verification)
+        except ValidationError:
+            raise EvaluationError(
+                "PERSIST_FAILED", "Stored verification history is invalid."
+            ) from None
         except (TaskError, OSError) as error:
             raise _blocked(error) from None
 
@@ -270,12 +448,22 @@ class RunWorkspace:
             raise EvaluationError("INPUT_INVALID", "Invalid configuration fingerprint.")
         try:
             with self.lock:
-                return tuple(
-                    self._load(row.run_id)
-                    for row in self._selection_index().records.values()
-                    if row.config_fingerprint == config_fingerprint
-                    and not self._tombstone_path(row.task_key).is_file()
-                )
+                results = []
+                for key, row in self._selection_index().records.items():
+                    if (
+                        row.config_fingerprint != config_fingerprint
+                        or self._tombstone_path(row.task_key).is_file()
+                    ):
+                        continue
+                    manifest, artifact = self._load(row.run_id)
+                    if (
+                        key != digest([row.task_key, row.config_fingerprint])
+                        or manifest.task_key != row.task_key
+                        or manifest.pin.config_fingerprint != row.config_fingerprint
+                    ):
+                        raise EvaluationError("PERSIST_FAILED", "Selection does not match its run.")
+                    results.append((manifest, artifact))
+                return tuple(results)
         except (TaskError, OSError) as error:
             raise _blocked(error) from None
 
@@ -320,9 +508,7 @@ class RunWorkspace:
 
     def _delete_selection_references(self, key: str) -> None:
         index = self._selection_index()
-        remaining = {
-            ident: row for ident, row in index.records.items() if row.task_key != key
-        }
+        remaining = {ident: row for ident, row in index.records.items() if row.task_key != key}
         _write(self.selections, _Selections(records=remaining))
 
     def _delete_reviews(self, key: str, snapshots: list[TaskSnapshot]) -> None:

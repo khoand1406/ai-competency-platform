@@ -98,6 +98,7 @@ Chuẩn bị một fixture và chạy pipeline S00–S11 từ thư mục gốc.
 uv run seacf prepare --input docs/description/v1/synthetic_regression_cases.jsonl --task reg-001
 $run = uv run seacf evaluate --task reg-001 --provider fake --select | ConvertFrom-Json
 uv run seacf export --run $run.run_id --format json
+uv run seacf trace --run $run.run_id --criterion PU01
 uv run seacf profile --config-fingerprint $run.config_fingerprint --period all-time
 ```
 
@@ -107,8 +108,23 @@ Task cá nhân phải có phê duyệt M1 cho revision hiện hành. `--dry-run`
 projection. `--config` nhận giới hạn JSON như `request_timeout`, `run_timeout`,
 `max_attempts` và `max_run_tokens`. Ước lượng ngân sách fake dùng số byte UTF-8.
 
+#### M3 Hardening
+
+Fixture `tests/fixtures/m3_positive.json` chạy qua cả pipeline với ba rating và điểm
+kỳ vọng `82.1`. S07 trả quyết định cho từng tiêu chí, kèm lý do, evidence đã kiểm tra
+và hash của đề xuất S06. `REVISE` yêu cầu chấm lại, còn `REVIEW` yêu cầu giữ điểm
+`null` với trạng thái `NEEDS_REVIEW`. Pipeline cho phép tối đa một vòng chấm lại và
+chia sẻ ngân sách attempt của từng bước. Chỉ bộ rating đã qua S07 mới được commit.
+
+Nếu tiến trình bị ngắt, dùng `uv run seacf recover --run RUN_ID` để kết thúc run sau
+khi nó đã nhả khóa ghi. Recovery giữ ledger và không công bố file kết quả còn dang dở.
+Chạy lại `evaluate` để tạo run mới. Lệnh `trace` hiển thị lịch sử quyết định S07
+cùng lý do và các trích dẫn của người kiểm tra.
+
 Workspace lưu manifest, attempt và output đã kiểm. Chỉ run có commit và checksum hợp lệ
-được export hoặc chọn. JSON/JSONL giữ chi tiết bằng chứng đã che; CSV/Markdown xuất bảng
+được export hoặc chọn. `trace` trả quyết định applicability, lý do chấm, anchor từ bundle
+đã pin, quote đã che cùng vị trí nguồn, phản chứng, phán quyết ngữ nghĩa và lịch sử các bước.
+JSON/JSONL giữ chi tiết bằng chứng đã che; CSV/Markdown xuất bảng
 rating. `seacf delete --task TASK_ID --confirm` xóa revision, run và lựa chọn trong
 workspace. Bản export ra ngoài workspace cần quản lý riêng.
 
