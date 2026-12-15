@@ -34,6 +34,7 @@ from platform_core.evaluation.prompts import (
 )
 from platform_core.evaluation.result import AcceptedResult, pin_run, validate_result
 from platform_core.evaluation.run_records import (
+    BenchmarkIdentity,
     FinalArtifact,
     RunManifest,
     RunStore,
@@ -289,12 +290,9 @@ class EvaluationOrchestrator:
             )
             return ()
 
-    async def evaluate(
-        self, context: EvaluationContext, *, run_id: str | None = None
-    ) -> RunManifest:
+    def config_fingerprint(self, context: EvaluationContext) -> str:
         task, framework = context.task, context.framework
-        prompts = prompt_hashes()
-        fingerprint = digest(
+        return digest(
             [
                 self.config.model_dump(mode="json"),
                 framework.config_sha256,
@@ -302,12 +300,21 @@ class EvaluationOrchestrator:
                 PIPELINE_VERSION,
                 PROMPT_VERSION,
                 CONTRACT_VERSION,
-                prompts,
+                prompt_hashes(),
                 {stage: digest(model.model_json_schema()) for stage, model in _OUTPUTS.items()},
                 task.content.normalization_version,
             ]
         )
-        pin = pin_run(run_id or uuid4().hex, task, framework, fingerprint)
+
+    async def evaluate(
+        self,
+        context: EvaluationContext,
+        *,
+        run_id: str | None = None,
+        benchmark: BenchmarkIdentity | None = None,
+    ) -> RunManifest:
+        task, framework = context.task, context.framework
+        pin = pin_run(run_id or uuid4().hex, task, framework, self.config_fingerprint(context))
         manifest = RunManifest(
             pin=pin,
             task_key=task.task_key,
@@ -318,7 +325,7 @@ class EvaluationOrchestrator:
             prompt_version=PROMPT_VERSION,
             contract_version=CONTRACT_VERSION,
             normalization_version=task.content.normalization_version,
-            prompt_hashes=prompts,
+            prompt_hashes=prompt_hashes(),
             framework_projections={
                 key: digest(json_projection(framework.config[key]))
                 for key in (
@@ -332,6 +339,7 @@ class EvaluationOrchestrator:
             },
             config=self.config,
             privacy_approval_id=context.approval.approval_id if context.approval else None,
+            benchmark=benchmark,
             started_at=utc_now(),
         )
         run = RunSession(self.config, self.client, self.store, manifest)

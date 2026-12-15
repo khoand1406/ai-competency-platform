@@ -278,6 +278,7 @@ class RunWorkspace:
             current.status != "RUNNING"
             or current.pin != manifest.pin
             or current.task_key != manifest.task_key
+            or current.benchmark != manifest.benchmark
         ):
             raise EvaluationError(
                 "PERSIST_FAILED", "Run cannot be modified after its terminal state."
@@ -445,6 +446,16 @@ class RunWorkspace:
         except (TaskError, OSError) as error:
             raise _blocked(error) from None
 
+    def read_manifest(self, run_id: str) -> RunManifest:
+        """Read a run's status and audit metadata without publishing its output."""
+        try:
+            with self.lock:
+                manifest = self._manifest(self._directory(run_id))
+                self.tasks._ensure_live(manifest.task_key)
+                return manifest
+        except (TaskError, OSError) as error:
+            raise _blocked(error) from None
+
     def load_rating_audit(
         self,
         run_id: str,
@@ -482,6 +493,10 @@ class RunWorkspace:
         try:
             with self.lock:
                 manifest, _ = self._load(run_id)
+                if manifest.benchmark is not None:
+                    raise EvaluationError(
+                        "INPUT_INVALID", "Benchmark runs cannot enter the personal profile."
+                    )
                 index = self._selection_index()
                 key = digest([manifest.task_key, manifest.pin.config_fingerprint])
                 index.records[key] = _Selection(
@@ -510,6 +525,7 @@ class RunWorkspace:
                         key != digest([row.task_key, row.config_fingerprint])
                         or manifest.task_key != row.task_key
                         or manifest.pin.config_fingerprint != row.config_fingerprint
+                        or manifest.benchmark is not None
                     ):
                         raise EvaluationError("PERSIST_FAILED", "Selection does not match its run.")
                     results.append((manifest, artifact))

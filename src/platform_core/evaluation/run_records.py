@@ -2,7 +2,9 @@
 
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol
+
+from pydantic import Field
 
 from platform_core.domain.models.evaluation import RunPin
 from platform_core.evaluation.evaluation_config import EvaluationConfig
@@ -42,6 +44,13 @@ class Attempt(TaskModel):
     model_revision: OpaqueId | None = None
 
 
+class BenchmarkIdentity(TaskModel):
+    experiment_id: OpaqueId
+    dataset_hash: Digest
+    script_hash: Digest | None = None
+    replicate: Annotated[int, Field(ge=1, le=50)]
+
+
 class RunManifest(TaskModel):
     schema_version: Literal["1.0.0"] = "1.0.0"
     pin: RunPin
@@ -57,6 +66,7 @@ class RunManifest(TaskModel):
     framework_projections: dict[str, Digest]
     config: EvaluationConfig
     privacy_approval_id: Digest | None
+    benchmark: BenchmarkIdentity | None = None
     approved_payload_hash: Digest | None = None
     started_at: NonBlank
     ended_at: str | None = None

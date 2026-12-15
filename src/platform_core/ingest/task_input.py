@@ -175,7 +175,8 @@ def _normalized_conversation(source: dict[str, Any]) -> Conversation:
     return Conversation.model_validate(fields)
 
 
-def _fixture(record: dict[str, Any]) -> CanonicalTaskInput:
+def adapt_synthetic_fixture(record: dict[str, Any]) -> CanonicalTaskInput:
+    """Project synthetic input fields without passing annotations to preparation."""
     if record.get("synthetic") is not True:
         raise TaskError("INPUT_INVALID", "Only synthetic records can use the fixture adapter.")
     task_row = record.get("task", record)
@@ -214,7 +215,7 @@ def load_input(path: Path, task_id: str | None) -> CanonicalTaskInput:
     try:
         if "conversation" in record:
             return CanonicalTaskInput.model_validate(record)
-        return _fixture(record)
+        return adapt_synthetic_fixture(record)
     except ValidationError:
         raise TaskError("INPUT_INVALID", "Invalid canonical task or fixture fields.") from None
 

@@ -13,6 +13,13 @@ from pydantic import ValidationError
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import PreparedRevision, TaskWorkspace
+from platform_core.benchmark.comparator import compare_experiment
+from platform_core.benchmark.report import render_report, write_report
+from platform_core.benchmark.runner import run_benchmark
+from platform_core.benchmark.scripts import ScriptBook
+from platform_core.datasets.freeze import freeze_regression, write_new
+from platform_core.datasets.loader import load_dataset, read_contract
+from platform_core.datasets.models import AssertionSet
 from platform_core.evaluation.errors import EvaluationError
 from platform_core.evaluation.evaluation_config import EvaluationConfig
 from platform_core.evaluation.evaluation_context import EvaluationContext
@@ -36,6 +43,10 @@ framework_app = typer.Typer(no_args_is_help=True, help="Validate framework bundl
 review_app = typer.Typer(no_args_is_help=True, help="Review prepared task revisions.")
 app.add_typer(framework_app, name="framework")
 app.add_typer(review_app, name="review")
+dataset_app = typer.Typer(no_args_is_help=True, help="Freeze a synthetic regression dataset.")
+benchmark_app = typer.Typer(no_args_is_help=True, help="Run and compare offline benchmarks.")
+app.add_typer(dataset_app, name="dataset")
+app.add_typer(benchmark_app, name="benchmark")
 DEFAULT_FRAMEWORK = Path("docs/description/v1")
 DEFAULT_WORKSPACE = Path(".seacf")
 
@@ -65,6 +76,130 @@ def _config(path: Path | None) -> EvaluationConfig:
         return EvaluationConfig.model_validate(parse_json(raw, max_bytes=16_384))
     except (OSError, StrictJsonError, ValidationError):
         raise EvaluationError("CONFIG_INVALID", "Invalid offline evaluation config.") from None
+
+
+@dataset_app.command("freeze")
+def freeze_dataset_command(
+    source: Annotated[Path, typer.Option("--input")],
+    manifest: Annotated[Path, typer.Option()],
+    baseline: Annotated[Path, typer.Option()],
+    dataset_id: Annotated[str, typer.Option()] = "seacf-regression",
+    version: Annotated[str, typer.Option()] = "1.0.0",
+    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Prepare and pin synthetic tasks, writing expected assertions separately."""
+    try:
+        if manifest.resolve() == baseline.resolve() or manifest.exists() or baseline.exists():
+            raise EvaluationError(
+                "INPUT_INVALID", "Choose separate new manifest and baseline files."
+            )
+        framework = load_framework(framework_path)
+        frozen, labels = freeze_regression(
+            source, dataset_id, version, TaskWorkspace(workspace), framework
+        )
+        write_new(baseline, labels.model_dump(mode="json", exclude_unset=True))
+        write_new(manifest, frozen.model_dump(mode="json"))
+        typer.echo(json.dumps({"dataset_hash": frozen.dataset_hash, "tasks": len(frozen.tasks)}))
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+
+
+@benchmark_app.command("run")
+def benchmark_run_command(
+    dataset: Annotated[Path, typer.Option()],
+    repeats: Annotated[int, typer.Option(min=1, max=50)] = 3,
+    provider: Annotated[str, typer.Option()] = "fake",
+    scripts: Annotated[Path | None, typer.Option()] = None,
+    config: Annotated[Path | None, typer.Option()] = None,
+    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Run independent synthetic replicates without opening the baseline."""
+    try:
+        if provider != "fake":
+            raise EvaluationError("CONFIG_INVALID", "Benchmark runs use the offline fake provider.")
+        framework = load_framework(framework_path)
+        manifest = load_dataset(dataset, framework)
+        book = read_contract(scripts, ScriptBook) if scripts is not None else None
+        experiment = asyncio.run(
+            run_benchmark(
+                manifest,
+                framework,
+                _config(config),
+                RunWorkspace(workspace),
+                repeats=repeats,
+                scripts=book,
+            )
+        )
+        typer.echo(
+            json.dumps(
+                {
+                    "experiment_id": experiment.experiment_id,
+                    "status": experiment.status,
+                    "planned": len(experiment.slots),
+                    "completed": sum(slot.status == "COMPLETED" for slot in experiment.slots),
+                    "config_fingerprint": experiment.config_fingerprint,
+                }
+            )
+        )
+        if experiment.status == "CANCELLED":
+            raise typer.Exit(code=5)
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+    except KeyboardInterrupt:
+        raise _eval_error(EvaluationError("CANCELLED", "Benchmark interrupted.")) from None
+
+
+@benchmark_app.command("compare")
+def benchmark_compare_command(
+    experiment_id: Annotated[str, typer.Option("--experiment")],
+    baseline: Annotated[Path, typer.Option()],
+    format_name: Annotated[str, typer.Option("--format")] = "json",
+    output: Annotated[Path | None, typer.Option()] = None,
+    require_pass: Annotated[bool, typer.Option()] = False,
+    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Read a sealed benchmark and compare its verified results with assertions."""
+    try:
+        framework = load_framework(framework_path)
+        report = compare_experiment(
+            RunWorkspace(workspace),
+            experiment_id,
+            read_contract(baseline, AssertionSet),
+            framework,
+        )
+        body = render_report(report, format_name)
+        if output is None:
+            typer.echo(body, nl=False)
+        else:
+            write_report(output, body)
+            typer.echo(json.dumps({"experiment_id": experiment_id, "exported": True}))
+        if require_pass and (
+            report["execution"]["planned"] != report["execution"]["completed"]
+            or not any(report[key]["pass"] for key in ("criterion_assertions", "risk_assertions"))
+            or any(
+                report[key].get(outcome, 0)
+                for key in ("criterion_assertions", "risk_assertions")
+                for outcome in ("fail", "missing", "unmeasured")
+            )
+        ):
+            raise typer.Exit(code=6)
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
 
 
 @app.command("evaluate")

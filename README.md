@@ -128,6 +128,29 @@ JSON/JSONL giữ chi tiết bằng chứng đã che; CSV/Markdown xuất bảng
 rating. `seacf delete --task TASK_ID --confirm` xóa revision, run và lựa chọn trong
 workspace. Bản export ra ngoài workspace cần quản lý riêng.
 
+### Benchmark offline (M4)
+
+Freeze bộ synthetic thành hai tệp riêng. Runner đọc dataset đã khóa và snapshot từ
+workspace. Comparator mới đọc baseline sau khi experiment đã chốt.
+
+```powershell
+$ws = ".seacf/benchmark-demo"
+uv run seacf dataset freeze --input docs/description/v1/synthetic_regression_cases.jsonl --manifest "$ws/dataset.json" --baseline "$ws/baseline.json" --workspace $ws
+$bench = uv run seacf benchmark run --dataset "$ws/dataset.json" --repeats 3 --scripts tests/fixtures/m4_scripted_responses.json --workspace $ws | ConvertFrom-Json
+uv run seacf benchmark compare --experiment $bench.experiment_id --baseline "$ws/baseline.json" --format markdown --workspace $ws
+```
+
+Mỗi cặp task và replicate có run ID riêng. Kết quả benchmark không được chọn vào profile.
+`--scripts` đọc phản hồi giả lập riêng với baseline. Script ví dụ cung cấp điểm cho
+`reg-001`, còn fake mặc định abstain ở những ca chưa có script. Các mismatch vẫn được
+báo đầy đủ và kết quả chỉ dùng để kiểm thử công cụ benchmark.
+
+`compare` hỗ trợ `json`, `csv` và `markdown`. Dùng `--output` để tạo tệp mới.
+`--require-pass` vẫn xuất báo cáo và trả exit code 6 nếu có run chưa hoàn tất, assertion
+không đạt hoặc thiếu dữ liệu cho assertion. Báo cáo ghi riêng run thiếu, lỗi hoặc không
+qua kiểm tra artifact. Metric cần nhãn người, số tham chiếu thô hoặc chi phí provider
+trả `null` khi không đo được. Dùng thư mục mới để freeze lại demo.
+
 ## Chạy local
 
 Dùng Python 3.13 và `uv`. Chạy các lệnh sau tại thư mục gốc của repo.

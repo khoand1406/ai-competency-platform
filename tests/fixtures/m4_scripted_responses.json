@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "cases": [
+    {
+      "task_id": "reg-001",
+      "claims": [
+        {
+          "criterion_id": "PU01",
+          "message_alias": "M001",
+          "quote": "lấy danh sách id của products có status = active, chỉ cần câu SELECT.",
+          "level": 3,
+          "claim": "The request specifies the output, filtering condition, and scope."
+        },
+        {
+          "criterion_id": "AD01",
+          "message_alias": "M001",
+          "quote": "chỉ cần câu SELECT.",
+          "level": 3,
+          "claim": "The user delegates a bounded read-only query draft."
+        }
+      ]
+    }
+  ]
+}
