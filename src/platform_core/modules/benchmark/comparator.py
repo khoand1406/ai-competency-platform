@@ -1,6 +1,7 @@
 """Compare committed artifacts with a separate, pinned assertion set."""
 
 from collections import Counter
+from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import combinations
 from typing import Any
@@ -26,7 +27,7 @@ from platform_core.modules.datasets.models import (
 )
 from platform_core.modules.evaluation.errors import EvaluationError
 from platform_core.modules.evaluation.evaluation_context import ProposedRating
-from platform_core.modules.evaluation.run_records import FinalArtifact, RunManifest
+from platform_core.modules.evaluation.run_records import Attempt, FinalArtifact, RunManifest
 from platform_core.modules.framework.registry import FrameworkSnapshot
 from platform_core.modules.task.prepare import digest
 
@@ -141,42 +142,57 @@ def _elapsed(run: RunManifest) -> int | None:
     return None
 
 
-def _usage(runs: list[RunManifest]) -> dict[str, Any]:
-    elapsed = [ms for run in runs if (ms := _elapsed(run)) is not None]
-    stage_samples: dict[str, list[int]] = {}
-    known_input = []
-    known_output = []
-    errors: Counter[str] = Counter()
-    provider_attempts = retries = 0
+@dataclass(slots=True)
+class _UsageSamples:
+    stage_latency: dict[str, list[int]] = field(default_factory=dict)
+    input_tokens: list[int] = field(default_factory=list)
+    output_tokens: list[int] = field(default_factory=list)
+    attempt_errors: Counter[str] = field(default_factory=Counter)
+    provider_attempts: int = 0
+    additional_attempts: int = 0
+
+
+def _record_attempt(attempt: Attempt, samples: _UsageSamples) -> None:
+    if attempt.error_code:
+        samples.attempt_errors[attempt.error_code] += 1
+    if not attempt.reserved_tokens:
+        return
+    samples.provider_attempts += 1
+    samples.additional_attempts += attempt.index > 1
+    if attempt.latency_ms is not None:
+        samples.stage_latency.setdefault(attempt.stage, []).append(attempt.latency_ms)
+    if attempt.input_tokens is not None:
+        samples.input_tokens.append(attempt.input_tokens)
+    if attempt.output_tokens is not None:
+        samples.output_tokens.append(attempt.output_tokens)
+
+
+def _collect_attempt_usage(runs: list[RunManifest]) -> _UsageSamples:
+    samples = _UsageSamples()
     for run in runs:
         for attempt in run.attempts:
-            if attempt.error_code:
-                errors[attempt.error_code] += 1
-            if not attempt.reserved_tokens:
-                continue
-            provider_attempts += 1
-            retries += attempt.index > 1
-            if attempt.latency_ms is not None:
-                stage_samples.setdefault(attempt.stage, []).append(attempt.latency_ms)
-            if attempt.input_tokens is not None:
-                known_input.append(attempt.input_tokens)
-            if attempt.output_tokens is not None:
-                known_output.append(attempt.output_tokens)
+            _record_attempt(attempt, samples)
+    return samples
+
+
+def _usage(runs: list[RunManifest]) -> dict[str, Any]:
+    elapsed = [ms for run in runs if (ms := _elapsed(run)) is not None]
+    samples = _collect_attempt_usage(runs)
     return {
         "run_latency_ms": percentiles(elapsed),
         "stage_latency_ms": {
-            stage: percentiles(samples) for stage, samples in stage_samples.items()
+            stage: percentiles(values) for stage, values in samples.stage_latency.items()
         },
-        "provider_attempts": provider_attempts,
-        "additional_attempts": retries,
-        "attempt_errors": errors,
+        "provider_attempts": samples.provider_attempts,
+        "additional_attempts": samples.additional_attempts,
+        "attempt_errors": samples.attempt_errors,
         "input_tokens": {
-            "known_attempts": len(known_input),
-            "total_known": sum(known_input) if known_input else None,
+            "known_attempts": len(samples.input_tokens),
+            "total_known": sum(samples.input_tokens) if samples.input_tokens else None,
         },
         "output_tokens": {
-            "known_attempts": len(known_output),
-            "total_known": sum(known_output) if known_output else None,
+            "known_attempts": len(samples.output_tokens),
+            "total_known": sum(samples.output_tokens) if samples.output_tokens else None,
         },
         "cost": None,
     }

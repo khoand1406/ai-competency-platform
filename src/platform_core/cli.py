@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import PreparedRevision, TaskWorkspace
-from platform_core.config import CliSettings, EvaluationSettings
+from platform_core.application.config import CliSettings, EvaluationSettings
 from platform_core.modules.benchmark.comparator import compare_experiment
 from platform_core.modules.benchmark.ledger import read_experiment, recover_experiment
 from platform_core.modules.benchmark.models import ExperimentManifest
