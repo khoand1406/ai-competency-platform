@@ -13,9 +13,17 @@ from platform_core.modules.benchmark.ledger import (
     seal_experiment,
 )
 from platform_core.modules.benchmark.ledger import plan_digest as plan_digest
-from platform_core.modules.benchmark.models import BenchmarkSlot, ExperimentManifest
-from platform_core.modules.benchmark.scripts import BenchmarkFake, ScriptBook
-from platform_core.modules.datasets.loader import resolve_task, validate_manifest
+from platform_core.modules.benchmark.models import (
+    BenchmarkProtocol,
+    BenchmarkSlot,
+    ExperimentManifest,
+)
+from platform_core.modules.benchmark.protocol_lock import (
+    prepare_benchmark,
+    validate_metrics_version,
+    validate_protocol,
+)
+from platform_core.modules.benchmark.scripts import BenchmarkFake, ScriptBook, ScriptCase
 from platform_core.modules.datasets.models import DatasetManifest
 from platform_core.modules.evaluation.errors import EvaluationError
 from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
@@ -27,25 +35,11 @@ from platform_core.modules.framework.registry import FrameworkSnapshot
 from platform_core.modules.llm.fake import FakeClient
 from platform_core.modules.llm.port import LLMClient
 from platform_core.modules.task.errors import TaskError
-from platform_core.modules.task.prepare import digest
 
 
 def _case_factory(
-    scripts: ScriptBook,
-    contexts: dict[str, EvaluationContext],
-    framework: FrameworkSnapshot,
+    cases: dict[str, ScriptCase],
 ) -> Callable[[EvaluationContext, int], LLMClient]:
-    tasks = {context.task.content.task.task_id: context for context in contexts.values()}
-    cases = {case.task_id: case for case in scripts.cases}
-    if len(cases) != len(scripts.cases) or not cases.keys() <= tasks.keys():
-        raise EvaluationError("INPUT_INVALID", "Scripts reference unknown or duplicate tasks.")
-    for case in cases.values():
-        ids = {claim.criterion_id for claim in case.claims}
-        if len(ids) != len(case.claims) or not framework.criteria_by_id.keys() >= ids:
-            raise EvaluationError(
-                "INPUT_INVALID", "Scripts reference unknown or duplicate criteria."
-            )
-
     def create(context: EvaluationContext, _replicate: int) -> LLMClient:
         case = cases.get(context.task.content.task.task_id)
         return BenchmarkFake(case) if case is not None else FakeClient()
@@ -59,40 +53,41 @@ async def run_benchmark(
     config: EvaluationConfig,
     store: RunWorkspace,
     *,
+    protocol: BenchmarkProtocol,
     repeats: int = 3,
     scripts: ScriptBook | None = None,
-    client_factory: Callable[[EvaluationContext, int], LLMClient] | None = None,
 ) -> ExperimentManifest:
-    validate_manifest(dataset, framework)
-    if not 1 <= repeats <= 50 or len(dataset.tasks) * repeats > 5000:
-        raise EvaluationError("INPUT_INVALID", "Benchmark plan exceeds the local run limit.")
-    if any(not ref.synthetic for ref in dataset.tasks):
-        raise EvaluationError("INPUT_INVALID", "M4 benchmark execution is synthetic only.")
-    if scripts is not None and client_factory is not None:
-        raise EvaluationError("INPUT_INVALID", "Choose one fake response source.")
-    refs = sorted(dataset.tasks, key=lambda ref: ref.task_key)
-    contexts = {ref.task_revision_id: resolve_task(ref, store.tasks, framework) for ref in refs}
-    evaluator = EvaluationOrchestrator(config, FakeClient(), store)
-    fingerprints = {evaluator.config_fingerprint(context) for context in contexts.values()}
-    if len(fingerprints) != 1:
-        raise EvaluationError("VERSION_MISMATCH", "Benchmark must use one effective configuration.")
-    factory = client_factory or _case_factory(scripts or ScriptBook(), contexts, framework)
+    validate_protocol(protocol)
+    validate_metrics_version(protocol)
+    inputs, contexts, cases = prepare_benchmark(dataset, framework, config, store, repeats, scripts)
+    if inputs != protocol.execution:
+        changed = [
+            field
+            for field, value in inputs.model_dump().items()
+            if value != getattr(protocol.execution, field)
+        ]
+        raise EvaluationError(
+            "PROTOCOL_MISMATCH",
+            f"Execution differs from the locked protocol for {', '.join(changed)}.",
+        )
     manifest = ExperimentManifest(
+        schema_version="1.1.0",
         experiment_id=uuid4().hex,
         dataset=dataset,
-        config_fingerprint=fingerprints.pop(),
-        script_hash=digest(scripts.model_dump(mode="json")) if scripts is not None else None,
+        config_fingerprint=inputs.config_fingerprint,
+        script_hash=inputs.script_hash,
         repeats=repeats,
         started_at=utc_now(),
         slots=tuple(
-            BenchmarkSlot(task_revision_id=ref.task_revision_id, replicate=i, run_id=uuid4().hex)
-            for ref in refs
+            BenchmarkSlot(task_revision_id=revision, replicate=i, run_id=uuid4().hex)
+            for revision in contexts
             for i in range(1, repeats + 1)
         ),
+        protocol=protocol,
     )
     with experiment_writer(store, manifest.experiment_id, create=True):
         persist_experiment(store, manifest, create=True)
-        return await _execute_slots(store, manifest, contexts, config, factory)
+        return await _execute_slots(store, manifest, contexts, config, _case_factory(cases))
 
 
 async def _execute_slots(
@@ -115,6 +110,7 @@ async def _execute_slots(
                     dataset_hash=manifest.dataset.dataset_hash,
                     replicate=slot.replicate,
                     script_hash=manifest.script_hash,
+                    protocol_hash=manifest.protocol_hash,
                 ),
             )
             slots[index] = slot.model_copy(

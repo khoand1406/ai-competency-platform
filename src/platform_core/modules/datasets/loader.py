@@ -47,9 +47,7 @@ def dataset_digest(manifest: DatasetManifest) -> str:
     return digest(data)
 
 
-def validate_manifest(manifest: DatasetManifest, framework: FrameworkSnapshot) -> None:
-    if manifest.dataset_hash != dataset_digest(manifest):
-        raise EvaluationError("DATASET_MISMATCH", "Frozen dataset checksum does not match.")
+def _validate_framework_pin(manifest: DatasetManifest, framework: FrameworkSnapshot) -> None:
     if (
         manifest.framework_version != framework.framework_version
         or manifest.framework_hash != framework.config_sha256
@@ -59,27 +57,51 @@ def validate_manifest(manifest: DatasetManifest, framework: FrameworkSnapshot) -
         raise EvaluationError(
             "VERSION_MISMATCH", "Dataset requires its pinned framework and rubric."
         )
+
+
+def _validate_task_identity(
+    task: FrozenTaskRef,
+    keys: set[str],
+    ids: set[str],
+    hashes: set[str],
+) -> None:
+    if task.task_key in keys or task.snapshot_hash in hashes or task.task_id in ids:
+        raise EvaluationError("DATASET_MISMATCH", "Dataset repeats a task or snapshot.")
+    keys.add(task.task_key)
+    ids.add(task.task_id)
+    hashes.add(task.snapshot_hash)
+
+
+def _validate_task_split(
+    task: FrozenTaskRef,
+    splits: dict[tuple[str, str], DatasetSplit],
+) -> None:
+    if task.synthetic != (task.split == "SYNTHETIC_REGRESSION"):
+        raise EvaluationError("DATASET_MISMATCH", "Task scope disagrees with its dataset split.")
+    if task.synthetic:
+        return
+    for identity in (("project", task.project_group), ("conversation", task.conversation_key)):
+        if splits.setdefault(identity, task.split) != task.split:
+            raise EvaluationError(
+                "DATASET_MISMATCH", "Project or conversation crosses dataset splits."
+            )
+
+
+def _validate_task_refs(tasks: tuple[FrozenTaskRef, ...]) -> None:
     keys: set[str] = set()
     ids: set[str] = set()
     hashes: set[str] = set()
     splits: dict[tuple[str, str], DatasetSplit] = {}
-    for task in manifest.tasks:
-        if task.task_key in keys or task.snapshot_hash in hashes or task.task_id in ids:
-            raise EvaluationError("DATASET_MISMATCH", "Dataset repeats a task or snapshot.")
-        keys.add(task.task_key)
-        ids.add(task.task_id)
-        hashes.add(task.snapshot_hash)
-        if task.synthetic != (task.split == "SYNTHETIC_REGRESSION"):
-            raise EvaluationError(
-                "DATASET_MISMATCH", "Task scope disagrees with its dataset split."
-            )
-        if task.synthetic:
-            continue
-        for identity in (("project", task.project_group), ("conversation", task.conversation_key)):
-            if splits.setdefault(identity, task.split) != task.split:
-                raise EvaluationError(
-                    "DATASET_MISMATCH", "Project or conversation crosses dataset splits."
-                )
+    for task in tasks:
+        _validate_task_identity(task, keys, ids, hashes)
+        _validate_task_split(task, splits)
+
+
+def validate_manifest(manifest: DatasetManifest, framework: FrameworkSnapshot) -> None:
+    if manifest.dataset_hash != dataset_digest(manifest):
+        raise EvaluationError("DATASET_MISMATCH", "Frozen dataset checksum does not match.")
+    _validate_framework_pin(manifest, framework)
+    _validate_task_refs(manifest.tasks)
 
 
 def load_dataset(path: Path, framework: FrameworkSnapshot) -> DatasetManifest:

@@ -13,7 +13,7 @@ _RULES: tuple[tuple[Category, re.Pattern[str]], ...] = (
             r"(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"
         ),
     ),
-    ("CREDENTIAL", re.compile(r"(?i)\bBearer[ \t]+[A-Za-z0-9._~+/=-]+")),
+    ("CREDENTIAL", re.compile(r"(?i)\bBearer[ \t]+[A-Z0-9._~+/=-]+")),
     (
         "CREDENTIAL",
         re.compile(

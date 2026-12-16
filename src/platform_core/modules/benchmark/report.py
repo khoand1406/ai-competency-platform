@@ -15,6 +15,7 @@ def render_report(report: dict[str, Any], format_name: str) -> str:
     if format_name == "csv":
         stream = io.StringIO(newline="")
         writer = csv.writer(stream)
+        protocol_hash = report["protocol_hash"]
         writer.writerow(
             (
                 "task_id",
@@ -26,6 +27,7 @@ def render_report(report: dict[str, Any], format_name: str) -> str:
                 "check_id",
                 "check_status",
                 "mismatches",
+                "protocol_hash",
             )
         )
         for run in report["runs"]:
@@ -41,7 +43,9 @@ def render_report(report: dict[str, Any], format_name: str) -> str:
                 for kind, key in (("criterion", "criterion_checks"), ("risk", "risk_checks"))
                 for item in run[key]
             ]
-            writer.writerows((*prefix, *check) for check in checks or [("", "", "", "")])
+            writer.writerows(
+                (*prefix, *check, protocol_hash) for check in checks or [("", "", "", "")]
+            )
         return stream.getvalue()
     if format_name not in {"markdown", "md"}:
         raise EvaluationError("INPUT_INVALID", "Unknown benchmark report format.")
@@ -54,6 +58,8 @@ def render_report(report: dict[str, Any], format_name: str) -> str:
         "",
         f"Experiment {report['experiment_id']}",
         "",
+        f"- Protocol: {report['protocol_hash'] or 'unlocked'}",
+        f"- Metrics version: {report['metrics_version']}",
         f"- Completed runs: {execution['completed']}/{execution['planned']}",
         f"- Failed / incomplete / invalid / missing / cancelled: "
         f"{execution['failed']} / {execution['incomplete']} / {execution['invalid']} / "

@@ -1,6 +1,7 @@
 import asyncio
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from typer.testing import CliRunner
@@ -22,7 +23,8 @@ from platform_core.modules.benchmark.metrics import (
     ordinal_metrics,
     percentiles,
 )
-from platform_core.modules.benchmark.models import ExperimentManifest
+from platform_core.modules.benchmark.models import BenchmarkSlot, ExperimentManifest
+from platform_core.modules.benchmark.protocol_lock import lock_protocol
 from platform_core.modules.benchmark.runner import run_benchmark
 from platform_core.modules.benchmark.scripts import BenchmarkFake, ScriptBook
 from platform_core.modules.datasets.freeze import freeze_regression
@@ -36,7 +38,7 @@ from platform_core.modules.framework.registry import FrameworkSnapshot, load_fra
 from platform_core.modules.llm.fake import FakeClient
 from platform_core.modules.llm.port import LLMClient, ProviderFailure, StageRequest, StageResponse
 from platform_core.modules.task.models import TaskModel
-from platform_core.modules.task.prepare import canonical_bytes
+from platform_core.modules.task.prepare import canonical_bytes, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK = ROOT / "docs/description/v1"
@@ -142,9 +144,13 @@ def test_three_independent_replicates_and_comparison_isolation(
     subset: Path,
     tmp_path: Path,
     framework: FrameworkSnapshot,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store, dataset, labels = _freeze(subset, tmp_path / "bench", framework)
-    (scripted,) = read_contract(SCRIPTS, ScriptBook).cases
+    scripts = read_contract(SCRIPTS, ScriptBook)
+    (scripted,) = scripts.cases
+    config = EvaluationConfig(retry_base_seconds=0)
+    protocol = lock_protocol(dataset, labels, framework, config, store, scripts=scripts)
     request_ids: list[str] = []
 
     class InspectClient(BenchmarkFake):
@@ -154,6 +160,8 @@ def test_three_independent_replicates_and_comparison_isolation(
             assert "expected_assertions" not in wire
             assert b"supporting_message_ids" not in request.input_json
             assert b"dataset_hash" not in request.input_json
+            assert b"protocol_hash" not in request.input_json
+            assert b"baseline_hash" not in request.input_json
             assert b"reg-001" not in request.input_json
             return await super().generate(request)
 
@@ -164,14 +172,9 @@ def test_three_independent_replicates_and_comparison_isolation(
             return FakeClient({"S01": [ProviderFailure("PROVIDER_AUTH")]})
         return FakeClient()
 
+    monkeypatch.setattr(benchmark_runner, "_case_factory", lambda _cases: create)
     experiment = asyncio.run(
-        run_benchmark(
-            dataset,
-            framework,
-            EvaluationConfig(retry_base_seconds=0),
-            store,
-            client_factory=create,
-        )
+        run_benchmark(dataset, framework, config, store, protocol=protocol, scripts=scripts)
     )
     assert len(experiment.slots) == 6 == len({slot.run_id for slot in experiment.slots})
     assert len(request_ids) == len(set(request_ids)) == 21
@@ -180,6 +183,9 @@ def test_three_independent_replicates_and_comparison_isolation(
     with pytest.raises(EvaluationError, match="personal profile"):
         store.select(completed.run_id)
     comparison = compare_experiment(store, experiment.experiment_id, labels, framework)
+    assert comparison["protocol_hash"] == protocol.protocol_hash
+    identity = store.read_manifest(completed.run_id).benchmark
+    assert identity is not None and identity.protocol_hash == protocol.protocol_hash
     assert comparison["execution"]["completed"] == 5
     assert comparison["execution"]["failed"] == 1
     assert comparison["planned_rating_slots"] == 96
@@ -229,25 +235,22 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
         ],
     )
     assert frozen.exit_code == 0, frozen.exception
+    protocol = tmp_path / "protocol.json"
+    planned = ["--dataset", str(manifest), "--repeats", "1", "--scripts", str(SCRIPTS), *options]
+    locked = runner.invoke(
+        app, ["benchmark", "lock", "--baseline", str(labels), "--output", str(protocol), *planned]
+    )
+    assert locked.exit_code == 0, locked.output
+    protocol_hash = json.loads(locked.stdout)["protocol_hash"]
+    assert b"supporting_message_ids" not in protocol.read_bytes()
+    assert b"reg-001" not in protocol.read_bytes()
     hold = labels.with_name("comparator-only.json")
     labels.rename(hold)
-    run = runner.invoke(
-        app,
-        [
-            "benchmark",
-            "run",
-            "--dataset",
-            str(manifest),
-            "--repeats",
-            "1",
-            "--scripts",
-            str(SCRIPTS),
-            *options,
-        ],
-    )
+    run = runner.invoke(app, ["benchmark", "run", "--protocol", str(protocol), *planned])
     assert run.exit_code == 0, run.exception
     run_info = json.loads(run.stdout)
     assert run_info["completed"] == 1
+    assert run_info["protocol_hash"] == protocol_hash
     args = [
         "benchmark",
         "compare",
@@ -259,10 +262,86 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
     csv_file = tmp_path / "report.csv"
     compared = runner.invoke(app, [*args, "--format", "csv", "--output", str(csv_file), *options])
     assert compared.exit_code == 0, compared.exception
-    assert "reg-001" in csv_file.read_text()
+    csv_report = csv_file.read_text()
+    assert "reg-001" in csv_report and protocol_hash in csv_report
     strict = runner.invoke(app, [*args, "--require-pass", *options])
     assert strict.exit_code == 6
-    assert json.loads(strict.stdout)["execution"]["completed"] == 1
+    report = json.loads(strict.stdout)
+    assert report["execution"]["completed"] == 1
+    assert report["protocol_hash"] == protocol_hash
+
+    edited = json.loads(hold.read_bytes())
+    edited["tasks"] = []
+    hold.write_bytes(canonical_bytes(edited))
+    refused = runner.invoke(app, [*args, *options])
+    assert refused.exit_code == 2 and not refused.stdout
+    assert json.loads(refused.stderr)["code"] == "PROTOCOL_MISMATCH"
+
+
+def test_protocol_drift_is_rejected_before_experiment_creation(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig()
+    protocol = lock_protocol(dataset, labels, framework, config, store, repeats=1)
+    revised = dataset.model_copy(update={"dataset_version": "2.0.0"})
+    revised = revised.model_copy(update={"dataset_hash": dataset_digest(revised)})
+
+    def unexpected_factory(_cases: object) -> None:
+        pytest.fail("Provider factory must never be used for a mismatched protocol.")
+
+    monkeypatch.setattr(benchmark_runner, "_case_factory", unexpected_factory)
+    for changed_dataset, limits, repeats, scripts, field in (
+        (revised, config, 1, None, "dataset_hash"),
+        (dataset, EvaluationConfig(max_attempts=1), 1, None, "config_fingerprint"),
+        (dataset, config, 2, None, "repeats"),
+        (dataset, config, 1, ScriptBook(), "script_hash"),
+    ):
+        with pytest.raises(EvaluationError, match=field) as mismatch:
+            asyncio.run(
+                run_benchmark(
+                    changed_dataset,
+                    framework,
+                    limits,
+                    store,
+                    protocol=protocol,
+                    repeats=repeats,
+                    scripts=scripts,
+                )
+            )
+        assert mismatch.value.code == "PROTOCOL_MISMATCH"
+
+    altered = protocol.model_copy(update={"baseline_hash": "0" * 64})
+    with pytest.raises(EvaluationError, match="protocol checksum") as mismatch:
+        asyncio.run(run_benchmark(dataset, framework, config, store, protocol=altered, repeats=1))
+    assert mismatch.value.code == "PROTOCOL_MISMATCH"
+    assert not (store.root / "experiments").exists()
+    assert not list(store.runs.iterdir())
+
+
+def test_compare_legacy_experiment_without_protocol(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot
+) -> None:
+    store, dataset, baseline = _freeze(subset, tmp_path / "workspace", framework)
+    experiment = ExperimentManifest(
+        experiment_id=uuid4().hex,
+        dataset=dataset,
+        config_fingerprint="a" * 64,
+        repeats=1,
+        started_at="2026-01-01T00:00:00Z",
+        ended_at="2026-01-01T00:00:01Z",
+        status="CANCELLED",
+        slots=tuple(
+            BenchmarkSlot(task_revision_id=task.task_revision_id, replicate=1, run_id=uuid4().hex)
+            for task in dataset.tasks
+        ),
+    )
+    payload = experiment.model_dump(mode="json", exclude={"protocol", "seal"})
+    path = experiment_path(store, experiment.experiment_id, create=True)
+    path.write_bytes(canonical_bytes({**payload, "seal": digest(payload)}))
+    report = compare_experiment(store, experiment.experiment_id, baseline, framework)
+    assert report["protocol_hash"] is None
+    assert report["execution"]["planned"] == report["execution"]["missing"] == 2
 
 
 def test_cli_uses_env_defaults_and_explicit_overrides(
@@ -302,7 +381,12 @@ def test_cli_uses_env_defaults_and_explicit_overrides(
     assert manifest.dataset_id == "process-dataset"
     assert not (tmp_path / "dotenv-workspace").exists()
 
-    run = cli.invoke(app, ["benchmark", "run", "--dataset", "data.json"])
+    plan = ["--dataset", "data.json"]
+    lock = ["benchmark", "lock", "--baseline", "labels.json", *plan]
+    start = ["benchmark", "run", *plan]
+    locked = cli.invoke(app, [*lock, "--output", "protocol.json"])
+    assert locked.exit_code == 0, locked.output
+    run = cli.invoke(app, [*start, "--protocol", "protocol.json"])
     assert run.exit_code == 0, run.output
     info = json.loads(run.stdout)
     assert info["completed"] == 2
@@ -311,10 +395,10 @@ def test_cli_uses_env_defaults_and_explicit_overrides(
     assert store.read_manifest(experiment.slots[0].run_id).config.max_attempts == 2
 
     (tmp_path / "limits.json").write_text('{"max_attempts": 1}', encoding="utf-8")
-    override = cli.invoke(
-        app,
-        ["benchmark", "run", "--dataset", "data.json", "--repeats", "1", "--config", "limits.json"],
-    )
+    overrides = ["--repeats", "1", "--config", "limits.json"]
+    locked = cli.invoke(app, [*lock, "--output", "override.json", *overrides])
+    assert locked.exit_code == 0, locked.output
+    override = cli.invoke(app, [*start, "--protocol", "override.json", *overrides])
     assert override.exit_code == 0, override.output
     info = json.loads(override.stdout)
     assert info["completed"] == 1
@@ -341,6 +425,8 @@ def test_cancelled_benchmark_preserves_unstarted_slots(
     cancel_write_fails: bool,
 ) -> None:
     store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig()
+    protocol = lock_protocol(dataset, labels, framework, config, store)
     update = store.update
 
     def fail_cancellation_write(manifest: RunManifest) -> None:
@@ -359,20 +445,20 @@ def test_cancelled_benchmark_preserves_unstarted_slots(
             await asyncio.Future()
             raise AssertionError("Cancelled provider must not return.")
 
+        def create(_context: EvaluationContext, _replicate: int) -> LLMClient:
+            return FakeClient({"S01": [pause]})
+
+        monkeypatch.setattr(benchmark_runner, "_case_factory", lambda _cases: create)
         task = asyncio.create_task(
-            run_benchmark(
-                dataset,
-                framework,
-                EvaluationConfig(),
-                store,
-                client_factory=lambda _context, _replicate: FakeClient({"S01": [pause]}),
-            )
+            run_benchmark(dataset, framework, config, store, protocol=protocol)
         )
         await entered.wait()
         try:
             (path,) = (store.root / "experiments").glob("*.json")
             observer = RunWorkspace(store.root)
-            assert read_experiment(observer, path.stem).status == "RUNNING"
+            checkpoint = read_experiment(observer, path.stem)
+            assert checkpoint.status == "RUNNING"
+            assert checkpoint.protocol_hash == protocol.protocol_hash
             with pytest.raises(EvaluationError) as active:
                 recover_experiment(observer, path.stem)
             assert active.value.code == "EXPERIMENT_ACTIVE"
@@ -405,6 +491,8 @@ def test_recover_experiment_with_uncommitted_result(
     subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig()
+    protocol = lock_protocol(dataset, labels, framework, config, store, repeats=1)
     write = run_workspace._write
 
     def stop_before_commit_marker(path: Path, data: TaskModel) -> None:
@@ -414,7 +502,7 @@ def test_recover_experiment_with_uncommitted_result(
 
     monkeypatch.setattr(run_workspace, "_write", stop_before_commit_marker)
     with pytest.raises(SimulatedProcessExit):
-        asyncio.run(run_benchmark(dataset, framework, EvaluationConfig(), store, repeats=1))
+        asyncio.run(run_benchmark(dataset, framework, config, store, protocol=protocol, repeats=1))
 
     (path,) = (store.root / "experiments").glob("*.json")
     checkpoint = read_experiment(store, path.stem)
@@ -426,6 +514,12 @@ def test_recover_experiment_with_uncommitted_result(
         compare_experiment(store, path.stem, labels, framework)
 
     original = path.read_bytes()
+    missing_protocol = json.loads(original)
+    del missing_protocol["protocol"]
+    path.write_bytes(canonical_bytes(missing_protocol))
+    with pytest.raises(EvaluationError, match="Cannot read experiment ledger"):
+        recover_experiment(store, path.stem)
+
     changed = json.loads(original)
     changed["slots"][0]["run_id"], changed["slots"][1]["run_id"] = second.run_id, first.run_id
     path.write_bytes(canonical_bytes(changed))
@@ -456,6 +550,7 @@ def test_recover_experiment_with_uncommitted_result(
     assert recovered.exit_code == 0, recovered.exception
     summary = json.loads(recovered.stdout)
     assert summary["status"] == "CANCELLED"
+    assert summary["protocol_hash"] == protocol.protocol_hash
     assert summary["completed"] == 0
     assert summary["incomplete"] == summary["not_started"] == 1
     assert store.read_manifest(first.run_id).error_code == "RUN_INTERRUPTED"
@@ -471,6 +566,8 @@ def test_recover_experiment_after_commit_before_checkpoint(
     subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig()
+    protocol = lock_protocol(dataset, labels, framework, config, store, repeats=1)
     persist = benchmark_runner.persist_experiment
 
     def stop_before_last_checkpoint(
@@ -482,7 +579,7 @@ def test_recover_experiment_after_commit_before_checkpoint(
 
     monkeypatch.setattr(benchmark_runner, "persist_experiment", stop_before_last_checkpoint)
     with pytest.raises(SimulatedProcessExit):
-        asyncio.run(run_benchmark(dataset, framework, EvaluationConfig(), store, repeats=1))
+        asyncio.run(run_benchmark(dataset, framework, config, store, protocol=protocol, repeats=1))
 
     (path,) = (store.root / "experiments").glob("*.json")
     checkpoint = read_experiment(store, path.stem)

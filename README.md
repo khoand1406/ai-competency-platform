@@ -139,15 +139,25 @@ workspace. Bản export ra ngoài workspace cần quản lý riêng.
 
 ### Benchmark offline (M4)
 
-Freeze bộ synthetic thành hai tệp riêng. Runner đọc dataset đã khóa và snapshot từ
-workspace. Comparator mới đọc baseline sau khi experiment đã chốt.
+Freeze bộ synthetic thành dataset và baseline. `benchmark lock` xác minh baseline,
+rồi ghi protocol gồm hash của baseline, phiên bản metric, dataset, cấu hình đánh giá,
+script và số replicate. Runner đọc protocol và snapshot từ workspace. Comparator
+đọc baseline sau khi experiment đã chốt.
 
 ```powershell
 $ws = ".seacf/benchmark-demo"
 uv run seacf dataset freeze --input docs/description/v1/synthetic_regression_cases.jsonl --manifest "$ws/dataset.json" --baseline "$ws/baseline.json" --workspace $ws
-$bench = uv run seacf benchmark run --dataset "$ws/dataset.json" --repeats 3 --scripts tests/fixtures/m4_scripted_responses.json --workspace $ws | ConvertFrom-Json
+$plan = @('--dataset', "$ws/dataset.json", '--repeats', '3', '--scripts', 'tests/fixtures/m4_scripted_responses.json', '--workspace', $ws)
+uv run seacf benchmark lock @plan --baseline "$ws/baseline.json" --output "$ws/protocol.json"
+$bench = uv run seacf benchmark run @plan --protocol "$ws/protocol.json" | ConvertFrom-Json
 uv run seacf benchmark compare --experiment $bench.experiment_id --baseline "$ws/baseline.json" --format markdown --workspace $ws
 ```
+
+`benchmark run` yêu cầu `--protocol` và kiểm tra cấu hình trước khi chạy. Dùng cùng
+các tùy chọn dataset, config, framework, script và repeats khi khóa và khi chạy. Tạo
+protocol mới khi đổi kế hoạch hoặc baseline. `compare` kiểm tra `baseline_hash`
+trước khi tính metric. `protocol_hash` trong báo cáo trỏ về protocol được lưu trong
+experiment. Experiment cũ vẫn đọc được và báo `protocol_hash: null` trong JSON.
 
 Mỗi cặp task và replicate có run ID riêng. Kết quả benchmark không được chọn vào profile.
 `--scripts` đọc phản hồi giả lập riêng với baseline. Script ví dụ cung cấp điểm cho

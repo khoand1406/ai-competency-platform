@@ -9,6 +9,7 @@ from typing import Any
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.modules.benchmark.ledger import matches_run, read_experiment
 from platform_core.modules.benchmark.metrics import (
+    METRICS_VERSION,
     ComparisonPair,
     agreement_metrics,
     percentiles,
@@ -16,6 +17,7 @@ from platform_core.modules.benchmark.metrics import (
     replicate_means,
 )
 from platform_core.modules.benchmark.models import BenchmarkSlot, ExperimentManifest
+from platform_core.modules.benchmark.protocol_lock import baseline_digest, validate_metrics_version
 from platform_core.modules.datasets.freeze import validate_assertions
 from platform_core.modules.datasets.loader import validate_manifest
 from platform_core.modules.datasets.models import (
@@ -29,7 +31,6 @@ from platform_core.modules.evaluation.errors import EvaluationError
 from platform_core.modules.evaluation.evaluation_context import ProposedRating
 from platform_core.modules.evaluation.run_records import Attempt, FinalArtifact, RunManifest
 from platform_core.modules.framework.registry import FrameworkSnapshot
-from platform_core.modules.task.prepare import digest
 
 
 def load_experiment(store: RunWorkspace, experiment_id: str) -> ExperimentManifest:
@@ -303,6 +304,11 @@ def compare_experiment(
     dataset = experiment.dataset
     validate_manifest(dataset, framework)
     validate_assertions(baseline, dataset, framework)
+    baseline_hash = baseline_digest(baseline)
+    if experiment.protocol is not None:
+        validate_metrics_version(experiment.protocol)
+        if experiment.protocol.baseline_hash != baseline_hash:
+            raise EvaluationError("PROTOCOL_MISMATCH", "Baseline differs from the locked protocol.")
     refs = {item.task_revision_id: item for item in dataset.tasks}
     assertions = {item.task_revision_id: item for item in baseline.tasks}
     runs: list[RunManifest] = []
@@ -338,7 +344,9 @@ def compare_experiment(
         "experiment_id": experiment_id,
         "dataset_hash": dataset.dataset_hash,
         "config_fingerprint": experiment.config_fingerprint,
-        "baseline_hash": digest(baseline.model_dump(mode="json", exclude_unset=True)),
+        "baseline_hash": baseline_hash,
+        "protocol_hash": experiment.protocol_hash,
+        "metrics_version": METRICS_VERSION,
         "baseline_kind": baseline.kind,
         "provider": "fake",
         "script_hash": experiment.script_hash,
@@ -374,6 +382,11 @@ def compare_experiment(
         "risk_event_recall": None,
         "usage": _usage(runs),
         "notes": [
+            *(
+                ["Legacy experiment with an unlocked baseline."]
+                if experiment.protocol is None
+                else []
+            ),
             "Synthetic assertions are partial checks, not independent human gold labels.",
             "Pooled repeats are descriptive and are not independent task samples.",
             "Raw references, human evidence/risk adjudication and cost are unavailable.",

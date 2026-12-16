@@ -40,6 +40,40 @@ class FakeClient:
         """The fake provider owns no external resources."""
 
 
+def _default_ratings(data: dict[str, Any]) -> dict[str, Any]:
+    by_opportunity = {
+        "UNDETERMINED": "APPLICABILITY_UNDETERMINED",
+        "NOT_APPLICABLE": "NOT_APPLICABLE",
+        "APPLICABLE": "INSUFFICIENT_EVIDENCE",
+    }
+    return {
+        "ratings": [
+            {
+                "criterion_id": row["criterion_id"],
+                "applicability": row["applicability"],
+                "applicability_reason": row["applicability_reason"],
+                "status": (
+                    "NEEDS_REVIEW"
+                    if row["criterion_id"] in data["review_criteria"]
+                    and row["applicability"] != "NOT_APPLICABLE"
+                    else by_opportunity[row["applicability"]]
+                ),
+                "rating": None,
+                "matched_anchor": None,
+                "evidence_ids": [],
+                "counter_evidence_ids": data.get("review_requirements", {}).get(
+                    row["criterion_id"], []
+                ),
+                "rationale": "No supported rating was supplied by the fake.",
+                "limitations": "For pipeline testing only.",
+                "review_required": row["criterion_id"] in data["review_criteria"]
+                and row["applicability"] != "NOT_APPLICABLE",
+            }
+            for row in data["decisions"]
+        ]
+    }
+
+
 def _default(stage: ProviderStage, data: dict[str, Any]) -> dict[str, Any]:
     # The default exercises the pipeline without interpreting chat or copying labels.
     if stage == "S01":
@@ -88,37 +122,7 @@ def _default(stage: ProviderStage, data: dict[str, Any]) -> dict[str, Any]:
             ]
         }
     if stage == "S06":
-        by_opportunity = {
-            "UNDETERMINED": "APPLICABILITY_UNDETERMINED",
-            "NOT_APPLICABLE": "NOT_APPLICABLE",
-            "APPLICABLE": "INSUFFICIENT_EVIDENCE",
-        }
-        return {
-            "ratings": [
-                {
-                    "criterion_id": row["criterion_id"],
-                    "applicability": row["applicability"],
-                    "applicability_reason": row["applicability_reason"],
-                    "status": (
-                        "NEEDS_REVIEW"
-                        if row["criterion_id"] in data["review_criteria"]
-                        and row["applicability"] != "NOT_APPLICABLE"
-                        else by_opportunity[row["applicability"]]
-                    ),
-                    "rating": None,
-                    "matched_anchor": None,
-                    "evidence_ids": [],
-                    "counter_evidence_ids": data.get("review_requirements", {}).get(
-                        row["criterion_id"], []
-                    ),
-                    "rationale": "No supported rating was supplied by the fake.",
-                    "limitations": "For pipeline testing only.",
-                    "review_required": row["criterion_id"] in data["review_criteria"]
-                    and row["applicability"] != "NOT_APPLICABLE",
-                }
-                for row in data["decisions"]
-            ]
-        }
+        return _default_ratings(data)
     if stage == "S07":
         return {
             "judge_hash": data["judge_hash"],

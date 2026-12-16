@@ -9,6 +9,7 @@ from typing import Any
 from platform_core.modules.datasets.models import CriterionAssertion
 from platform_core.modules.evaluation.evaluation_context import ProposedRating
 
+METRICS_VERSION = "1.0.0"
 _APPLICABILITY = ("APPLICABLE", "NOT_APPLICABLE", "UNDETERMINED")
 
 

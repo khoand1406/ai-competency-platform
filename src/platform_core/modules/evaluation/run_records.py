@@ -48,6 +48,7 @@ class BenchmarkIdentity(TaskModel):
     experiment_id: OpaqueId
     dataset_hash: Digest
     script_hash: Digest | None = None
+    protocol_hash: Digest | None = None
     replicate: Annotated[int, Field(ge=1, le=50)]
 
 

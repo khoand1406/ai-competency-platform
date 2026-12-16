@@ -11,6 +11,7 @@ from filelock import FileLock, Timeout
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import _read, _safe_path, _write
 from platform_core.modules.benchmark.models import BenchmarkSlot, ExperimentManifest
+from platform_core.modules.benchmark.protocol_lock import validate_protocol
 from platform_core.modules.datasets.loader import dataset_digest
 from platform_core.modules.datasets.models import FrozenTaskRef
 from platform_core.modules.evaluation.errors import EvaluationError
@@ -23,7 +24,10 @@ _EXPERIMENT_ID = re.compile(r"[0-9a-f]{32}")
 
 
 def plan_digest(manifest: ExperimentManifest) -> str:
-    return digest(manifest.model_dump(mode="json", exclude={"seal"}))
+    excluded = {"seal"}
+    if manifest.protocol is None:
+        excluded.add("protocol")  # Preserve seals written before protocol locking.
+    return digest(manifest.model_dump(mode="json", exclude=excluded))
 
 
 def experiment_path(store: RunWorkspace, experiment_id: str, *, create: bool = False) -> Path:
@@ -65,8 +69,14 @@ def persist_experiment(
             if create:
                 if path.exists():
                     raise EvaluationError("PERSIST_FAILED", "Experiment already exists.")
-            elif _read(path, ExperimentManifest).status != "RUNNING":
-                raise EvaluationError("PERSIST_FAILED", "A sealed experiment cannot be changed.")
+            else:
+                current = _read(path, ExperimentManifest)
+                if current.status != "RUNNING":
+                    raise EvaluationError(
+                        "PERSIST_FAILED", "A sealed experiment cannot be changed."
+                    )
+                if current.protocol != manifest.protocol:
+                    raise EvaluationError("PROTOCOL_MISMATCH", "Checkpoint protocol cannot change.")
             _write(path, manifest)
     except (TaskError, OSError):
         raise EvaluationError("PERSIST_FAILED", "Cannot persist experiment ledger.") from None
@@ -117,6 +127,18 @@ def read_experiment(store: RunWorkspace, experiment_id: str) -> ExperimentManife
         raise EvaluationError(
             "DATASET_MISMATCH", "Experiment checkpoint or sealed plan is invalid."
         )
+    if manifest.protocol is not None:
+        validate_protocol(manifest.protocol)
+        execution = manifest.protocol.execution
+        if (
+            execution.dataset_hash != manifest.dataset.dataset_hash
+            or execution.config_fingerprint != manifest.config_fingerprint
+            or execution.script_hash != manifest.script_hash
+            or execution.repeats != manifest.repeats
+        ):
+            raise EvaluationError(
+                "PROTOCOL_MISMATCH", "Experiment differs from its locked protocol."
+            )
     return manifest
 
 
@@ -131,6 +153,7 @@ def matches_run(
         and identity.dataset_hash == dataset.dataset_hash
         and identity.replicate == slot.replicate
         and identity.script_hash == experiment.script_hash
+        and identity.protocol_hash == experiment.protocol_hash
         and run.pin.run_id == slot.run_id
         and run.task_id == ref.task_id
         and run.task_key == ref.task_key

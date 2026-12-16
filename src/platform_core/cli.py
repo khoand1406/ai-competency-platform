@@ -17,7 +17,8 @@ from platform_core.adapters.task_workspace import PreparedRevision, TaskWorkspac
 from platform_core.application.config import CliSettings, EvaluationSettings
 from platform_core.modules.benchmark.comparator import compare_experiment
 from platform_core.modules.benchmark.ledger import read_experiment, recover_experiment
-from platform_core.modules.benchmark.models import ExperimentManifest
+from platform_core.modules.benchmark.models import BenchmarkProtocol, ExperimentManifest
+from platform_core.modules.benchmark.protocol_lock import lock_protocol
 from platform_core.modules.benchmark.report import render_report, write_report
 from platform_core.modules.benchmark.runner import run_benchmark
 from platform_core.modules.benchmark.scripts import ScriptBook
@@ -49,7 +50,7 @@ app.add_typer(framework_app, name="framework")
 app.add_typer(review_app, name="review")
 dataset_app = typer.Typer(no_args_is_help=True, help="Freeze a synthetic regression dataset.")
 benchmark_app = typer.Typer(
-    no_args_is_help=True, help="Run, recover, and compare offline benchmarks."
+    no_args_is_help=True, help="Lock, run, recover, and compare offline benchmarks."
 )
 app.add_typer(dataset_app, name="dataset")
 app.add_typer(benchmark_app, name="benchmark")
@@ -64,7 +65,13 @@ def _eval_error(error: EvaluationError, run_id: str | None = None) -> typer.Exit
     typer.echo(
         json.dumps({"code": error.code, "run_id": run_id, "safe_message": str(error)}), err=True
     )
-    if error.code in {"INPUT_INVALID", "SOURCE_MISMATCH", "CONFIG_INVALID", "VERSION_MISMATCH"}:
+    if error.code in {
+        "INPUT_INVALID",
+        "SOURCE_MISMATCH",
+        "CONFIG_INVALID",
+        "VERSION_MISMATCH",
+        "PROTOCOL_MISMATCH",
+    }:
         return typer.Exit(code=2)
     if error.code in {"APPROVAL_REQUIRED", "PRIVACY_BLOCKED"}:
         return typer.Exit(code=3)
@@ -85,6 +92,12 @@ WorkspaceOption = Annotated[Path, typer.Option(default_factory=lambda: _settings
 FrameworkOption = Annotated[Path, typer.Option(default_factory=lambda: _settings().framework_path)]
 EvaluationConfigOption = Annotated[
     Path | None, typer.Option(default_factory=lambda: _settings().evaluation_config)
+]
+BenchmarkRepeatsOption = Annotated[
+    int, typer.Option(min=1, max=50, default_factory=lambda: _settings().benchmark_repeats)
+]
+BenchmarkScriptsOption = Annotated[
+    Path | None, typer.Option(default_factory=lambda: _settings().benchmark_scripts)
 ]
 
 
@@ -142,6 +155,7 @@ def _echo_experiment(experiment: ExperimentManifest) -> None:
         json.dumps(
             {
                 "experiment_id": experiment.experiment_id,
+                "protocol_hash": experiment.protocol_hash,
                 "status": experiment.status,
                 "planned": len(experiment.slots),
                 "completed": counts["COMPLETED"],
@@ -156,15 +170,47 @@ def _echo_experiment(experiment: ExperimentManifest) -> None:
     )
 
 
+@benchmark_app.command("lock")
+def benchmark_lock_command(
+    dataset: Annotated[Path, typer.Option()],
+    baseline: Annotated[Path, typer.Option()],
+    output: Annotated[Path, typer.Option()],
+    repeats: BenchmarkRepeatsOption,
+    scripts: BenchmarkScriptsOption,
+    config: EvaluationConfigOption,
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
+    provider: Annotated[str | None, typer.Option()] = None,
+) -> None:
+    """Write a new protocol with execution settings and the baseline checksum."""
+    try:
+        limits = _config(config, provider)
+        framework = load_framework(framework_path)
+        protocol = lock_protocol(
+            load_dataset(dataset, framework),
+            read_contract(baseline, AssertionSet),
+            framework,
+            limits,
+            RunWorkspace(workspace),
+            repeats=repeats,
+            scripts=read_contract(scripts, ScriptBook) if scripts is not None else None,
+        )
+        write_new(output, protocol.model_dump(mode="json"))
+        typer.echo(json.dumps({"protocol_hash": protocol.protocol_hash}))
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+
+
 @benchmark_app.command("run")
 def benchmark_run_command(
     dataset: Annotated[Path, typer.Option()],
-    repeats: Annotated[
-        int, typer.Option(min=1, max=50, default_factory=lambda: _settings().benchmark_repeats)
-    ],
-    scripts: Annotated[
-        Path | None, typer.Option(default_factory=lambda: _settings().benchmark_scripts)
-    ],
+    protocol: Annotated[Path, typer.Option()],
+    repeats: BenchmarkRepeatsOption,
+    scripts: BenchmarkScriptsOption,
     config: EvaluationConfigOption,
     framework_path: FrameworkOption,
     workspace: WorkspaceOption,
@@ -182,6 +228,7 @@ def benchmark_run_command(
                 framework,
                 limits,
                 RunWorkspace(workspace),
+                protocol=read_contract(protocol, BenchmarkProtocol),
                 repeats=repeats,
                 scripts=book,
             )
@@ -249,7 +296,15 @@ def benchmark_compare_command(
             typer.echo(body, nl=False)
         else:
             write_report(output, body)
-            typer.echo(json.dumps({"experiment_id": experiment_id, "exported": True}))
+            typer.echo(
+                json.dumps(
+                    {
+                        "experiment_id": experiment_id,
+                        "protocol_hash": report["protocol_hash"],
+                        "exported": True,
+                    }
+                )
+            )
         if require_pass and (
             report["execution"]["planned"] != report["execution"]["completed"]
             or not any(report[key]["pass"] for key in ("criterion_assertions", "risk_assertions"))
