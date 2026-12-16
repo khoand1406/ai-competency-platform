@@ -15,7 +15,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application = FastAPI(
         title="Admin Service API",
         version=__version__,
-        docs_url="/docs" if resolved_settings.environment != "production" else None,
+        docs_url=resolved_settings.docs_path
+        if resolved_settings.environment != "production"
+        else None,
         redoc_url=None,
     )
     application.state.settings = resolved_settings

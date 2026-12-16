@@ -190,7 +190,15 @@ uv run python -m admin_service
 
 Service mặc định nghe ở cổng `8080`. Swagger UI ở `/docs` trong môi trường phát triển. Các endpoint vận hành gồm `GET /health`, `GET /ready` và `GET /metrics`.
 
-Đặt cấu hình qua biến môi trường `ADMIN_*` hoặc file `.env` ở thư mục gốc. Danh sách biến có trong `.env.example`.
+Khi cài mới, dùng `Copy-Item .env.example .env` để tạo cấu hình local. Nhóm `ADMIN_*`
+điều khiển service. Nhóm `SEACF_*` đặt đường dẫn workspace và framework, mặc định
+cho dataset, benchmark, export, profile và giới hạn đánh giá offline. Đường dẫn
+tương đối được tính từ thư mục chạy lệnh.
+
+Tham số CLI ghi đè mặc định tương ứng. Biến môi trường của tiến trình được ưu tiên
+hơn `.env`. Với `evaluate` và `benchmark run`, `--config` ghi đè đường dẫn trong
+`SEACF_EVALUATION_CONFIG`. Khi dùng file JSON, các giá trị đánh giá lấy từ file
+và mặc định của hợp đồng. Khi để trống đường dẫn, CLI đọc `SEACF_EVALUATION_*`.
 
 ## Kiểm tra và đóng gói
 
@@ -206,5 +214,5 @@ Nếu dùng Docker, build từ thư mục gốc.
 
 ```powershell
 docker build -t admin-service:dev .
-docker run --rm -p 8080:8080 admin-service:dev
+docker run --rm --env-file .env -p 8080:8080 admin-service:dev
 ```

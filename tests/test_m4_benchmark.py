@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 from platform_core.adapters import run_workspace
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import _read
-from platform_core.cli import app
+from platform_core.cli import _config, app
 from platform_core.modules.benchmark import ledger
 from platform_core.modules.benchmark import runner as benchmark_runner
 from platform_core.modules.benchmark.comparator import compare_experiment
@@ -263,6 +263,73 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
     strict = runner.invoke(app, [*args, "--require-pass", *options])
     assert strict.exit_code == 6
     assert json.loads(strict.stdout)["execution"]["completed"] == 1
+
+
+def test_cli_uses_env_defaults_and_explicit_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "SEACF_WORKSPACE=dotenv-workspace\n"
+        f"SEACF_FRAMEWORK_PATH={FRAMEWORK.as_posix()}\n"
+        "SEACF_DATASET_ID=dotenv-dataset\n"
+        "SEACF_BENCHMARK_REPEATS=2\n"
+        "SEACF_EVALUATION_MAX_ATTEMPTS=2\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SEACF_WORKSPACE", "process-workspace")
+    monkeypatch.setenv("SEACF_DATASET_ID", "process-dataset")
+    cli = CliRunner()
+    checked = cli.invoke(app, ["framework", "validate"])
+    assert checked.exit_code == 0, checked.output
+    source = tmp_path / "one.jsonl"
+    source.write_bytes(FIXTURE.read_bytes().splitlines()[0] + b"\n")
+    frozen = cli.invoke(
+        app,
+        [
+            "dataset",
+            "freeze",
+            "--input",
+            str(source),
+            "--manifest",
+            "data.json",
+            "--baseline",
+            "labels.json",
+        ],
+    )
+    assert frozen.exit_code == 0, frozen.output
+    manifest = read_contract(tmp_path / "data.json", DatasetManifest)
+    assert manifest.dataset_id == "process-dataset"
+    assert not (tmp_path / "dotenv-workspace").exists()
+
+    run = cli.invoke(app, ["benchmark", "run", "--dataset", "data.json"])
+    assert run.exit_code == 0, run.output
+    info = json.loads(run.stdout)
+    assert info["completed"] == 2
+    store = RunWorkspace(tmp_path / "process-workspace")
+    experiment = read_experiment(store, info["experiment_id"])
+    assert store.read_manifest(experiment.slots[0].run_id).config.max_attempts == 2
+
+    (tmp_path / "limits.json").write_text('{"max_attempts": 1}', encoding="utf-8")
+    override = cli.invoke(
+        app,
+        ["benchmark", "run", "--dataset", "data.json", "--repeats", "1", "--config", "limits.json"],
+    )
+    assert override.exit_code == 0, override.output
+    info = json.loads(override.stdout)
+    assert info["completed"] == 1
+    experiment = read_experiment(store, info["experiment_id"])
+    assert store.read_manifest(experiment.slots[0].run_id).config.max_attempts == 1
+
+
+def test_example_env_preserves_default_evaluation_fingerprint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    default = canonical_bytes(EvaluationConfig().model_dump(mode="json"))
+    assert canonical_bytes(_config(None, None).model_dump(mode="json")) == default
+    (tmp_path / ".env").write_bytes((ROOT / ".env.example").read_bytes())
+    assert canonical_bytes(_config(None, None).model_dump(mode="json")) == default
 
 
 @pytest.mark.parametrize("cancel_write_fails", [False, True])

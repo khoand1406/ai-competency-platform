@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import PreparedRevision, TaskWorkspace
+from platform_core.config import CliSettings, EvaluationSettings
 from platform_core.modules.benchmark.comparator import compare_experiment
 from platform_core.modules.benchmark.ledger import read_experiment, recover_experiment
 from platform_core.modules.benchmark.models import ExperimentManifest
@@ -52,8 +53,6 @@ benchmark_app = typer.Typer(
 )
 app.add_typer(dataset_app, name="dataset")
 app.add_typer(benchmark_app, name="benchmark")
-DEFAULT_FRAMEWORK = Path("docs/description/v1")
-DEFAULT_WORKSPACE = Path(".seacf")
 
 
 def _task_error(error: TaskError) -> typer.Exit:
@@ -72,10 +71,33 @@ def _eval_error(error: EvaluationError, run_id: str | None = None) -> typer.Exit
     return typer.Exit(code=5 if error.code == "CANCELLED" else 4)
 
 
-def _config(path: Path | None) -> EvaluationConfig:
-    if path is None:
-        return EvaluationConfig()
+def _settings() -> CliSettings:
     try:
+        return CliSettings()
+    except ValidationError as error:
+        fields = ", ".join(str(detail["loc"][0]) for detail in error.errors(include_input=False))
+        raise _eval_error(
+            EvaluationError("CONFIG_INVALID", f"Invalid CLI settings for {fields}.")
+        ) from None
+
+
+WorkspaceOption = Annotated[Path, typer.Option(default_factory=lambda: _settings().workspace)]
+FrameworkOption = Annotated[Path, typer.Option(default_factory=lambda: _settings().framework_path)]
+EvaluationConfigOption = Annotated[
+    Path | None, typer.Option(default_factory=lambda: _settings().evaluation_config)
+]
+
+
+def _config(path: Path | None, provider: str | None) -> EvaluationConfig:
+    if provider is not None and provider != "fake":
+        raise EvaluationError("CONFIG_INVALID", "Only the offline fake provider is available.")
+    try:
+        if path is None:
+            defaults = (
+                EvaluationSettings() if provider is None else EvaluationSettings(provider=provider)
+            )
+            # Preserve the serialized defaults used by existing run fingerprints.
+            return EvaluationConfig.model_validate(defaults.model_dump(exclude_defaults=True))
         with path.open("rb") as stream:
             raw = stream.read(16_385)
         return EvaluationConfig.model_validate(parse_json(raw, max_bytes=16_384))
@@ -88,10 +110,10 @@ def freeze_dataset_command(
     source: Annotated[Path, typer.Option("--input")],
     manifest: Annotated[Path, typer.Option()],
     baseline: Annotated[Path, typer.Option()],
-    dataset_id: Annotated[str, typer.Option()] = "seacf-regression",
-    version: Annotated[str, typer.Option()] = "1.0.0",
-    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    dataset_id: Annotated[str, typer.Option(default_factory=lambda: _settings().dataset_id)],
+    version: Annotated[str, typer.Option(default_factory=lambda: _settings().dataset_version)],
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
 ) -> None:
     """Prepare and pin synthetic tasks, writing expected assertions separately."""
     try:
@@ -137,17 +159,20 @@ def _echo_experiment(experiment: ExperimentManifest) -> None:
 @benchmark_app.command("run")
 def benchmark_run_command(
     dataset: Annotated[Path, typer.Option()],
-    repeats: Annotated[int, typer.Option(min=1, max=50)] = 3,
-    provider: Annotated[str, typer.Option()] = "fake",
-    scripts: Annotated[Path | None, typer.Option()] = None,
-    config: Annotated[Path | None, typer.Option()] = None,
-    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    repeats: Annotated[
+        int, typer.Option(min=1, max=50, default_factory=lambda: _settings().benchmark_repeats)
+    ],
+    scripts: Annotated[
+        Path | None, typer.Option(default_factory=lambda: _settings().benchmark_scripts)
+    ],
+    config: EvaluationConfigOption,
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
+    provider: Annotated[str | None, typer.Option()] = None,
 ) -> None:
     """Run independent synthetic replicates without opening the baseline."""
     try:
-        if provider != "fake":
-            raise EvaluationError("CONFIG_INVALID", "Benchmark runs use the offline fake provider.")
+        limits = _config(config, provider)
         framework = load_framework(framework_path)
         manifest = load_dataset(dataset, framework)
         book = read_contract(scripts, ScriptBook) if scripts is not None else None
@@ -155,7 +180,7 @@ def benchmark_run_command(
             run_benchmark(
                 manifest,
                 framework,
-                _config(config),
+                limits,
                 RunWorkspace(workspace),
                 repeats=repeats,
                 scripts=book,
@@ -177,7 +202,7 @@ def benchmark_run_command(
 @benchmark_app.command("status")
 def benchmark_status_command(
     experiment_id: Annotated[str, typer.Option("--experiment")],
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    workspace: WorkspaceOption,
 ) -> None:
     """Show the latest durable checkpoint for an experiment."""
     try:
@@ -189,7 +214,7 @@ def benchmark_status_command(
 @benchmark_app.command("recover")
 def benchmark_recover_command(
     experiment_id: Annotated[str, typer.Option("--experiment")],
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    workspace: WorkspaceOption,
 ) -> None:
     """Reconcile an interrupted experiment with its run ledgers and seal it."""
     try:
@@ -202,11 +227,13 @@ def benchmark_recover_command(
 def benchmark_compare_command(
     experiment_id: Annotated[str, typer.Option("--experiment")],
     baseline: Annotated[Path, typer.Option()],
-    format_name: Annotated[str, typer.Option("--format")] = "json",
+    format_name: Annotated[
+        str, typer.Option("--format", default_factory=lambda: _settings().benchmark_format)
+    ],
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
     output: Annotated[Path | None, typer.Option()] = None,
     require_pass: Annotated[bool, typer.Option()] = False,
-    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
 ) -> None:
     """Read a sealed benchmark and compare its verified results with assertions."""
     try:
@@ -244,26 +271,24 @@ def benchmark_compare_command(
 @app.command("evaluate")
 def evaluate(
     task_id: Annotated[str, typer.Option("--task")],
+    framework_path: FrameworkOption,
+    config: EvaluationConfigOption,
+    workspace: WorkspaceOption,
     revision: Annotated[str | None, typer.Option()] = None,
     framework: Annotated[str | None, typer.Option()] = None,
-    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
-    provider: Annotated[str, typer.Option()] = "fake",
-    config: Annotated[Path | None, typer.Option()] = None,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    provider: Annotated[str | None, typer.Option()] = None,
     select: Annotated[bool, typer.Option()] = False,
     dry_run: Annotated[bool, typer.Option()] = False,
 ) -> None:
     """Evaluate a prepared task with the offline fake provider."""
     run_id = None
     try:
-        if provider != "fake":
-            raise EvaluationError("CONFIG_INVALID", "Only the offline fake provider is available.")
+        limits = _config(config, provider)
         bundle = load_framework(framework_path)
         if framework is not None and framework != bundle.framework_version:
             raise EvaluationError(
                 "VERSION_MISMATCH", "Requested framework differs from the loaded bundle."
             )
-        limits = _config(config)
         tasks = TaskWorkspace(workspace)
         prepared, approval = tasks.load_for_evaluation(task_id, revision)
         context = EvaluationContext(prepared.snapshot, prepared.alias_map, bundle, approval)
@@ -277,7 +302,7 @@ def evaluate(
                 json.dumps(
                     {
                         "dry_run": True,
-                        "provider": "fake",
+                        "provider": limits.provider,
                         "payload_hash": digest(projection),
                         "message_count": len(projection["messages"]),
                     }
@@ -303,7 +328,7 @@ def evaluate(
                     "status": manifest.status,
                     "config_fingerprint": manifest.pin.config_fingerprint,
                     "selected": select,
-                    "provider": provider,
+                    "provider": limits.provider,
                     "score": result.score,
                     "warnings": manifest.warnings,
                 }
@@ -323,8 +348,8 @@ def evaluate(
 def trace_rating(
     run_id: Annotated[str, typer.Option("--run")],
     criterion_id: Annotated[str, typer.Option("--criterion")],
-    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
 ) -> None:
     """Explain a committed rating and its evidence trail."""
     try:
@@ -366,9 +391,11 @@ def _export_text(artifact: FinalArtifact, format_name: str) -> str:
 @app.command("export")
 def export_result(
     run_id: Annotated[str, typer.Option("--run")],
-    format_name: Annotated[str, typer.Option("--format")] = "json",
+    format_name: Annotated[
+        str, typer.Option("--format", default_factory=lambda: _settings().export_format)
+    ],
+    workspace: WorkspaceOption,
     output: Annotated[Path | None, typer.Option()] = None,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
 ) -> None:
     """Export a checksum-verified committed result."""
     try:
@@ -393,8 +420,8 @@ def export_result(
 @app.command("delete")
 def delete_task(
     task_id: Annotated[str, typer.Option("--task")],
+    workspace: WorkspaceOption,
     confirm: Annotated[bool, typer.Option()] = False,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
 ) -> None:
     """Delete a local task, its evaluation artifacts and workspace selections."""
     try:
@@ -409,7 +436,7 @@ def delete_task(
 @app.command("recover")
 def recover_run(
     run_id: Annotated[str, typer.Option("--run")],
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    workspace: WorkspaceOption,
 ) -> None:
     """Close an interrupted local run before starting a new evaluation."""
     try:
@@ -430,10 +457,12 @@ def recover_run(
 @app.command("profile")
 def profile(
     config_fingerprint: Annotated[str, typer.Option()],
-    period: Annotated[str, typer.Option()] = "all-time",
-    timezone: Annotated[str | None, typer.Option()] = None,
-    framework_path: Annotated[Path, typer.Option()] = DEFAULT_FRAMEWORK,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+    period: Annotated[str, typer.Option(default_factory=lambda: _settings().profile_period)],
+    timezone: Annotated[
+        str | None, typer.Option(default_factory=lambda: _settings().profile_timezone)
+    ],
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
 ) -> None:
     """Aggregate explicit selections from one evaluation configuration."""
     try:
@@ -497,11 +526,11 @@ def profile(
 
 @app.command("prepare")
 def prepare(
+    workspace: WorkspaceOption,
     input_path: Annotated[Path | None, typer.Option("--input")] = None,
     normalized: Annotated[Path | None, typer.Option()] = None,
     manifest: Annotated[Path | None, typer.Option()] = None,
     task_id: Annotated[str | None, typer.Option("--task")] = None,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
     dry_run: Annotated[bool, typer.Option()] = False,
 ) -> None:
     """Build a sanitized task preview from a local source."""
@@ -541,10 +570,10 @@ def review_task(
     snapshot_hash: Annotated[str, typer.Option()],
     reviewer: Annotated[str, typer.Option()],
     reason: Annotated[str, typer.Option()],
+    workspace: WorkspaceOption,
     approve: Annotated[bool, typer.Option()] = False,
     reject: Annotated[bool, typer.Option()] = False,
     confirm_scope: Annotated[bool, typer.Option()] = False,
-    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
 ) -> None:
     """Approve or reject the exact prepared revision after reviewing its preview."""
     try:
@@ -566,7 +595,13 @@ def review_task(
 
 @framework_app.command("validate")
 def validate_framework(
-    path: Annotated[Path, typer.Option(help="Directory containing the framework bundle.")],
+    path: Annotated[
+        Path,
+        typer.Option(
+            help="Directory containing the framework bundle.",
+            default_factory=lambda: _settings().framework_path,
+        ),
+    ],
 ) -> None:
     """Verify manifest checksums, JSON Schema, rubric projection and cross-references."""
     try:

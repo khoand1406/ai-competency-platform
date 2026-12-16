@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     port: int = Field(default=8080, ge=1, le=65535)
     log_level: Literal["critical", "error", "warning", "info", "debug", "trace"] = "info"
     environment: Literal["development", "staging", "production", "test"] = "development"
+    docs_path: str = Field(default="/docs", pattern=r"^/")
 
 
 @lru_cache
