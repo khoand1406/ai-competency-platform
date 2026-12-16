@@ -10,10 +10,10 @@ from typer.testing import CliRunner
 
 from platform_core.adapters.task_workspace import TaskWorkspace
 from platform_core.cli import app
-from platform_core.ingest.task_input import load_input, load_manifest_task
-from platform_core.task.errors import TaskError
-from platform_core.task.models import CanonicalTaskInput
-from platform_core.task.prepare import prepare_task
+from platform_core.modules.ingest.task_input import load_input, load_manifest_task
+from platform_core.modules.task.errors import TaskError
+from platform_core.modules.task.models import CanonicalTaskInput
+from platform_core.modules.task.prepare import prepare_task
 
 ROOT = Path(__file__).resolve().parents[1]
 REGRESSION = ROOT / "docs/description/v1/synthetic_regression_cases.jsonl"

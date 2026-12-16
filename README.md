@@ -14,6 +14,15 @@ src/admin_service/         Package Python
   api/routes/              Các HTTP endpoint
   observability.py         Prometheus metrics
 src/platform_core/         Core đánh giá offline và CLI seacf
+  api/                     Giao diện API của core
+  application/             Điều phối use case
+  adapters/                Adapter lưu trữ và tích hợp
+  domain/                  Mô hình domain dùng chung
+  modules/                 Các năng lực nghiệp vụ độc lập
+    benchmark/             Chạy benchmark và so sánh kết quả
+    datasets/              Đóng băng và nạp dataset
+    evaluation/            Điều phối và kiểm định đánh giá
+    evidence/, framework/, ingest/, judge/, llm/, privacy/, risk/, task/
 contracts/v1/              JSON Schema của dữ liệu runtime
 tests/                     Kiểm thử core và API
 docs/                      Đặc tả, OpenAPI và dữ liệu đánh giá
@@ -144,6 +153,25 @@ Mỗi cặp task và replicate có run ID riêng. Kết quả benchmark không �
 `--scripts` đọc phản hồi giả lập riêng với baseline. Script ví dụ cung cấp điểm cho
 `reg-001`, còn fake mặc định abstain ở những ca chưa có script. Các mismatch vẫn được
 báo đầy đủ và kết quả chỉ dùng để kiểm thử công cụ benchmark.
+
+Sau khi tiến trình benchmark dừng đột ngột, dùng tên tệp trong `$ws/experiments`
+(bỏ đuôi `.json`) làm experiment ID.
+
+```powershell
+uv run seacf benchmark status --experiment $id --workspace $ws
+uv run seacf benchmark recover --experiment $id --workspace $ws
+```
+
+`status` hiển thị checkpoint gần nhất. Khi còn `RUNNING`, `pending` gồm cả slot
+chưa ghi trạng thái vào experiment. `recover` báo `EXPERIMENT_ACTIVE` khi runner
+còn giữ khóa. Sau khi runner dừng, recovery kiểm tra commit M3, giữ nguyên run ID,
+đóng run dang dở với `RUN_INTERRUPTED` và ghi riêng các slot chưa chạy trong
+`not_started`. Experiment được chốt `CANCELLED` nếu còn slot chưa chạy, hoặc
+`FINISHED` nếu mọi slot đã có trạng thái cuối. Nếu có commit hỏng hay run sai liên
+kết, recovery báo lỗi và giữ nguyên checkpoint experiment. Có thể gọi lại
+`recover` an toàn. Để chạy lại, tạo experiment mới bằng `benchmark run`.
+Nếu experiment được tạo từ phiên bản chưa có khóa, hãy dừng runner cũ trước khi
+chạy `recover`.
 
 `compare` hỗ trợ `json`, `csv` và `markdown`. Dùng `--output` để tạo tệp mới.
 `--require-pass` vẫn xuất báo cáo và trả exit code 6 nếu có run chưa hoàn tất, assertion

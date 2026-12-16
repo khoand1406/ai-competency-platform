@@ -11,20 +11,25 @@ from platform_core.domain.models.evaluation import (
     SemanticVerdict,
 )
 from platform_core.domain.models.rating import CriterionRating
-from platform_core.evaluation.errors import EvaluationError
-from platform_core.evaluation.result import pin_run, validate_result
-from platform_core.evidence.scoring import (
+from platform_core.modules.evaluation.errors import EvaluationError
+from platform_core.modules.evaluation.result import pin_run, validate_result
+from platform_core.modules.evidence.scoring import (
     ProfileFilter,
     display_one_decimal,
     observed_total,
     score_profile,
     score_task,
 )
-from platform_core.evidence.validation import validate_evidence
-from platform_core.framework.registry import FrameworkSnapshot, load_framework
-from platform_core.risk.screening import FailureCycle, RiskEvent, RiskObservation, RiskReview
-from platform_core.task.models import CanonicalTaskInput
-from platform_core.task.prepare import prepare_task
+from platform_core.modules.evidence.validation import validate_evidence
+from platform_core.modules.framework.registry import FrameworkSnapshot, load_framework
+from platform_core.modules.risk.screening import (
+    FailureCycle,
+    RiskEvent,
+    RiskObservation,
+    RiskReview,
+)
+from platform_core.modules.task.models import CanonicalTaskInput
+from platform_core.modules.task.prepare import prepare_task
 
 ROOT = Path(__file__).resolve().parents[1]
 

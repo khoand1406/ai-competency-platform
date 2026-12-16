@@ -4,6 +4,7 @@ import asyncio
 import csv
 import io
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
@@ -13,30 +14,32 @@ from pydantic import ValidationError
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import PreparedRevision, TaskWorkspace
-from platform_core.benchmark.comparator import compare_experiment
-from platform_core.benchmark.report import render_report, write_report
-from platform_core.benchmark.runner import run_benchmark
-from platform_core.benchmark.scripts import ScriptBook
-from platform_core.datasets.freeze import freeze_regression, write_new
-from platform_core.datasets.loader import load_dataset, read_contract
-from platform_core.datasets.models import AssertionSet
-from platform_core.evaluation.errors import EvaluationError
-from platform_core.evaluation.evaluation_config import EvaluationConfig
-from platform_core.evaluation.evaluation_context import EvaluationContext
-from platform_core.evaluation.orchestration import EvaluationOrchestrator
-from platform_core.evaluation.prompts import task_projection
-from platform_core.evaluation.result import validate_result
-from platform_core.evaluation.run_records import FinalArtifact
-from platform_core.evaluation.stage_validation import score_data, stamp_ratings
-from platform_core.evaluation.trace import criterion_trace
-from platform_core.evidence.scoring import ProfileFilter, score_profile
-from platform_core.evidence.validation import validate_evidence
-from platform_core.framework.registry import FrameworkError, load_framework
-from platform_core.ingest.task_input import load_input, load_manifest_task
-from platform_core.llm.fake import FakeClient
+from platform_core.modules.benchmark.comparator import compare_experiment
+from platform_core.modules.benchmark.ledger import read_experiment, recover_experiment
+from platform_core.modules.benchmark.models import ExperimentManifest
+from platform_core.modules.benchmark.report import render_report, write_report
+from platform_core.modules.benchmark.runner import run_benchmark
+from platform_core.modules.benchmark.scripts import ScriptBook
+from platform_core.modules.datasets.freeze import freeze_regression, write_new
+from platform_core.modules.datasets.loader import load_dataset, read_contract
+from platform_core.modules.datasets.models import AssertionSet
+from platform_core.modules.evaluation.errors import EvaluationError
+from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
+from platform_core.modules.evaluation.evaluation_context import EvaluationContext
+from platform_core.modules.evaluation.orchestration import EvaluationOrchestrator
+from platform_core.modules.evaluation.prompts import task_projection
+from platform_core.modules.evaluation.result import validate_result
+from platform_core.modules.evaluation.run_records import FinalArtifact
+from platform_core.modules.evaluation.stage_validation import score_data, stamp_ratings
+from platform_core.modules.evaluation.trace import criterion_trace
+from platform_core.modules.evidence.scoring import ProfileFilter, score_profile
+from platform_core.modules.evidence.validation import validate_evidence
+from platform_core.modules.framework.registry import FrameworkError, load_framework
+from platform_core.modules.ingest.task_input import load_input, load_manifest_task
+from platform_core.modules.llm.fake import FakeClient
+from platform_core.modules.task.errors import TaskError
+from platform_core.modules.task.prepare import digest, prepare_task
 from platform_core.strict_json import StrictJsonError, parse_json
-from platform_core.task.errors import TaskError
-from platform_core.task.prepare import digest, prepare_task
 
 app = typer.Typer(no_args_is_help=True, help="SEACF offline evaluation tools.")
 framework_app = typer.Typer(no_args_is_help=True, help="Validate framework bundles.")
@@ -44,7 +47,9 @@ review_app = typer.Typer(no_args_is_help=True, help="Review prepared task revisi
 app.add_typer(framework_app, name="framework")
 app.add_typer(review_app, name="review")
 dataset_app = typer.Typer(no_args_is_help=True, help="Freeze a synthetic regression dataset.")
-benchmark_app = typer.Typer(no_args_is_help=True, help="Run and compare offline benchmarks.")
+benchmark_app = typer.Typer(
+    no_args_is_help=True, help="Run, recover, and compare offline benchmarks."
+)
 app.add_typer(dataset_app, name="dataset")
 app.add_typer(benchmark_app, name="benchmark")
 DEFAULT_FRAMEWORK = Path("docs/description/v1")
@@ -109,6 +114,26 @@ def freeze_dataset_command(
         raise _eval_error(error) from None
 
 
+def _echo_experiment(experiment: ExperimentManifest) -> None:
+    counts = Counter(slot.status for slot in experiment.slots)
+    typer.echo(
+        json.dumps(
+            {
+                "experiment_id": experiment.experiment_id,
+                "status": experiment.status,
+                "planned": len(experiment.slots),
+                "completed": counts["COMPLETED"],
+                "failed": counts["FAILED"],
+                "incomplete": counts["INCOMPLETE"],
+                "cancelled": counts["CANCELLED"],
+                "not_started": counts["PLANNED"] if experiment.status != "RUNNING" else None,
+                "pending": counts["PLANNED"] if experiment.status == "RUNNING" else 0,
+                "config_fingerprint": experiment.config_fingerprint,
+            }
+        )
+    )
+
+
 @benchmark_app.command("run")
 def benchmark_run_command(
     dataset: Annotated[Path, typer.Option()],
@@ -136,17 +161,7 @@ def benchmark_run_command(
                 scripts=book,
             )
         )
-        typer.echo(
-            json.dumps(
-                {
-                    "experiment_id": experiment.experiment_id,
-                    "status": experiment.status,
-                    "planned": len(experiment.slots),
-                    "completed": sum(slot.status == "COMPLETED" for slot in experiment.slots),
-                    "config_fingerprint": experiment.config_fingerprint,
-                }
-            )
-        )
+        _echo_experiment(experiment)
         if experiment.status == "CANCELLED":
             raise typer.Exit(code=5)
     except TaskError as error:
@@ -157,6 +172,30 @@ def benchmark_run_command(
         raise _eval_error(error) from None
     except KeyboardInterrupt:
         raise _eval_error(EvaluationError("CANCELLED", "Benchmark interrupted.")) from None
+
+
+@benchmark_app.command("status")
+def benchmark_status_command(
+    experiment_id: Annotated[str, typer.Option("--experiment")],
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Show the latest durable checkpoint for an experiment."""
+    try:
+        _echo_experiment(read_experiment(RunWorkspace(workspace), experiment_id))
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+
+
+@benchmark_app.command("recover")
+def benchmark_recover_command(
+    experiment_id: Annotated[str, typer.Option("--experiment")],
+    workspace: Annotated[Path, typer.Option()] = DEFAULT_WORKSPACE,
+) -> None:
+    """Reconcile an interrupted experiment with its run ledgers and seal it."""
+    try:
+        _echo_experiment(recover_experiment(RunWorkspace(workspace), experiment_id))
+    except EvaluationError as error:
+        raise _eval_error(error) from None
 
 
 @benchmark_app.command("compare")

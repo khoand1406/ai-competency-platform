@@ -17,18 +17,18 @@ from platform_core.adapters.task_workspace import (
     _safe_path,
     _write,
 )
-from platform_core.evaluation.errors import EvaluationError
-from platform_core.evaluation.evaluation_context import Stage, VerificationOutput
-from platform_core.evaluation.prompts import PIPELINE_VERSION
-from platform_core.evaluation.run_records import (
+from platform_core.modules.evaluation.errors import EvaluationError
+from platform_core.modules.evaluation.evaluation_context import Stage, VerificationOutput
+from platform_core.modules.evaluation.prompts import PIPELINE_VERSION
+from platform_core.modules.evaluation.run_records import (
     Attempt,
     FinalArtifact,
     RunManifest,
     terminal_manifest,
 )
-from platform_core.task.errors import TaskError
-from platform_core.task.models import Digest, TaskModel, TaskSnapshot
-from platform_core.task.prepare import digest
+from platform_core.modules.task.errors import TaskError
+from platform_core.modules.task.models import Digest, TaskModel, TaskSnapshot
+from platform_core.modules.task.prepare import digest
 
 _RUN_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
 _MANIFEST_FILE_NAME = "manifest.json"
@@ -223,12 +223,22 @@ class RunWorkspace:
         finally:
             lock.release()
 
-    def recover(self, run_id: str) -> RunManifest:
+    def recover(self, run_id: str, *, expected: RunManifest | None = None) -> RunManifest:
         """Close an interrupted run without resuming or publishing its artifacts."""
         try:
             with self.writer(run_id), self.lock:
                 directory = self._directory(run_id)
                 manifest = self._manifest(directory)
+                if expected is not None and (
+                    manifest.pin != expected.pin
+                    or manifest.benchmark != expected.benchmark
+                    or manifest.task_key != expected.task_key
+                    or manifest.task_id != expected.task_id
+                    or manifest.synthetic != expected.synthetic
+                ):
+                    raise EvaluationError(
+                        "RUN_BINDING_MISMATCH", "Run identity changed before recovery."
+                    )
                 self.tasks._ensure_live(manifest.task_key)
                 if manifest.status == "COMPLETED":
                     return self._load(run_id)[0]

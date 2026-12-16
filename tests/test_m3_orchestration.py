@@ -10,17 +10,17 @@ from typer.testing import CliRunner
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.cli import app
-from platform_core.evaluation.errors import EvaluationError
-from platform_core.evaluation.evaluation_config import EvaluationConfig
-from platform_core.evaluation.evaluation_context import EvaluationContext
-from platform_core.evaluation.orchestration import EvaluationOrchestrator
-from platform_core.evaluation.run_records import FinalArtifact, RunManifest
-from platform_core.framework.registry import load_framework
-from platform_core.ingest.task_input import load_input
-from platform_core.llm.fake import FakeClient, Script
-from platform_core.llm.port import ProviderFailure, StageRequest, StageResponse
-from platform_core.task.models import CanonicalTaskInput
-from platform_core.task.prepare import canonical_bytes, digest, prepare_task
+from platform_core.modules.evaluation.errors import EvaluationError
+from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
+from platform_core.modules.evaluation.evaluation_context import EvaluationContext
+from platform_core.modules.evaluation.orchestration import EvaluationOrchestrator
+from platform_core.modules.evaluation.run_records import FinalArtifact, RunManifest
+from platform_core.modules.framework.registry import load_framework
+from platform_core.modules.ingest.task_input import load_input
+from platform_core.modules.llm.fake import FakeClient, Script
+from platform_core.modules.llm.port import ProviderFailure, StageRequest, StageResponse
+from platform_core.modules.task.models import CanonicalTaskInput
+from platform_core.modules.task.prepare import canonical_bytes, digest, prepare_task
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK = ROOT / "docs/description/v1"
@@ -310,7 +310,7 @@ def test_optional_coaching_failure_carries_warning(
     offline: tuple[RunWorkspace, EvaluationContext],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from platform_core.evaluation import orchestration
+    from platform_core.modules.evaluation import orchestration
 
     def fails(_result: Any) -> None:
         raise RuntimeError("private inner exception")
@@ -707,7 +707,7 @@ def test_unexpected_scoring_failure_is_terminal_and_safe(
     offline: tuple[RunWorkspace, EvaluationContext],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from platform_core.evaluation import orchestration
+    from platform_core.modules.evaluation import orchestration
 
     def fail(*_args: object) -> None:
         raise RuntimeError("private error details")

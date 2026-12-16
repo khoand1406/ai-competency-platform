@@ -5,24 +5,38 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from platform_core.adapters import run_workspace
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import _read
-from platform_core.benchmark.comparator import compare_experiment
-from platform_core.benchmark.metrics import applicability_metrics, ordinal_metrics, percentiles
-from platform_core.benchmark.models import ExperimentManifest
-from platform_core.benchmark.runner import experiment_path, run_benchmark
-from platform_core.benchmark.scripts import BenchmarkFake, ScriptBook
 from platform_core.cli import app
-from platform_core.datasets.freeze import freeze_regression
-from platform_core.datasets.loader import dataset_digest, read_contract, validate_manifest
-from platform_core.datasets.models import AssertionSet, CriterionAssertion, DatasetManifest
-from platform_core.evaluation.errors import EvaluationError
-from platform_core.evaluation.evaluation_config import EvaluationConfig
-from platform_core.evaluation.evaluation_context import EvaluationContext
-from platform_core.framework.registry import FrameworkSnapshot, load_framework
-from platform_core.llm.fake import FakeClient
-from platform_core.llm.port import LLMClient, ProviderFailure, StageRequest, StageResponse
-from platform_core.task.prepare import canonical_bytes
+from platform_core.modules.benchmark import ledger
+from platform_core.modules.benchmark import runner as benchmark_runner
+from platform_core.modules.benchmark.comparator import compare_experiment
+from platform_core.modules.benchmark.ledger import (
+    experiment_path,
+    read_experiment,
+    recover_experiment,
+)
+from platform_core.modules.benchmark.metrics import (
+    applicability_metrics,
+    ordinal_metrics,
+    percentiles,
+)
+from platform_core.modules.benchmark.models import ExperimentManifest
+from platform_core.modules.benchmark.runner import run_benchmark
+from platform_core.modules.benchmark.scripts import BenchmarkFake, ScriptBook
+from platform_core.modules.datasets.freeze import freeze_regression
+from platform_core.modules.datasets.loader import dataset_digest, read_contract, validate_manifest
+from platform_core.modules.datasets.models import AssertionSet, CriterionAssertion, DatasetManifest
+from platform_core.modules.evaluation.errors import EvaluationError
+from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
+from platform_core.modules.evaluation.evaluation_context import EvaluationContext
+from platform_core.modules.evaluation.run_records import RunManifest
+from platform_core.modules.framework.registry import FrameworkSnapshot, load_framework
+from platform_core.modules.llm.fake import FakeClient
+from platform_core.modules.llm.port import LLMClient, ProviderFailure, StageRequest, StageResponse
+from platform_core.modules.task.models import TaskModel
+from platform_core.modules.task.prepare import canonical_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK = ROOT / "docs/description/v1"
@@ -251,14 +265,26 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
     assert json.loads(strict.stdout)["execution"]["completed"] == 1
 
 
+@pytest.mark.parametrize("cancel_write_fails", [False, True])
 def test_cancelled_benchmark_preserves_unstarted_slots(
     subset: Path,
     tmp_path: Path,
     framework: FrameworkSnapshot,
+    monkeypatch: pytest.MonkeyPatch,
+    cancel_write_fails: bool,
 ) -> None:
     store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    update = store.update
 
-    async def cancel_first() -> ExperimentManifest:
+    def fail_cancellation_write(manifest: RunManifest) -> None:
+        if manifest.status == "CANCELLED":
+            raise EvaluationError("PERSIST_FAILED", "Cannot persist cancellation.")
+        update(manifest)
+
+    if cancel_write_fails:
+        monkeypatch.setattr(store, "update", fail_cancellation_write)
+
+    async def cancel_first() -> None:
         entered = asyncio.Event()
 
         async def pause(_request: StageRequest) -> StageResponse:
@@ -276,15 +302,140 @@ def test_cancelled_benchmark_preserves_unstarted_slots(
             )
         )
         await entered.wait()
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        try:
+            (path,) = (store.root / "experiments").glob("*.json")
+            observer = RunWorkspace(store.root)
+            assert read_experiment(observer, path.stem).status == "RUNNING"
+            with pytest.raises(EvaluationError) as active:
+                recover_experiment(observer, path.stem)
+            assert active.value.code == "EXPERIMENT_ACTIVE"
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
     asyncio.run(cancel_first())
     experiment_files = list((store.root / "experiments").glob("*.json"))
     assert len(experiment_files) == 1
     experiment = _read(experiment_files[0], ExperimentManifest)
+    if cancel_write_fails:
+        assert experiment.status == "RUNNING"
+        experiment = recover_experiment(store, experiment.experiment_id)
+        assert experiment.slots[0].error_code == "RUN_INTERRUPTED"
     assert experiment.status == "CANCELLED"
     report = compare_experiment(store, experiment.experiment_id, labels, framework)
-    assert report["execution"]["cancelled"] == 1 and report["execution"]["missing"] == 5
+    assert report["execution"]["cancelled"] == (0 if cancel_write_fails else 1)
+    assert report["execution"]["failed"] == (1 if cancel_write_fails else 0)
+    assert report["execution"]["missing"] == 5
     assert report["execution"]["completed"] == 0
+
+
+class SimulatedProcessExit(BaseException):
+    """Leave durable checkpoints without running the normal error handler."""
+
+
+def test_recover_experiment_with_uncommitted_result(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    write = run_workspace._write
+
+    def stop_before_commit_marker(path: Path, data: TaskModel) -> None:
+        if isinstance(data, RunManifest) and data.status == "COMPLETED":
+            raise SimulatedProcessExit
+        write(path, data)
+
+    monkeypatch.setattr(run_workspace, "_write", stop_before_commit_marker)
+    with pytest.raises(SimulatedProcessExit):
+        asyncio.run(run_benchmark(dataset, framework, EvaluationConfig(), store, repeats=1))
+
+    (path,) = (store.root / "experiments").glob("*.json")
+    checkpoint = read_experiment(store, path.stem)
+    first, second = checkpoint.slots
+    assert (store.runs / first.run_id / "result.json").is_file()
+    interrupted = store.read_manifest(first.run_id)
+    assert interrupted.status == "RUNNING"
+    with pytest.raises(EvaluationError, match="unfinished"):
+        compare_experiment(store, path.stem, labels, framework)
+
+    original = path.read_bytes()
+    changed = json.loads(original)
+    changed["slots"][0]["run_id"], changed["slots"][1]["run_id"] = second.run_id, first.run_id
+    path.write_bytes(canonical_bytes(changed))
+    with pytest.raises(EvaluationError) as binding:
+        recover_experiment(store, path.stem)
+    assert binding.value.code == "RUN_BINDING_MISMATCH"
+    assert store.read_manifest(first.run_id) == interrupted
+    path.write_bytes(original)
+
+    cli = CliRunner()
+    options = ["--experiment", path.stem, "--workspace", str(store.root)]
+    status = cli.invoke(app, ["benchmark", "status", *options])
+    assert status.exit_code == 0, status.exception
+    assert json.loads(status.stdout)["pending"] == 2
+
+    def fail_seal(*_args: object) -> ExperimentManifest:
+        raise EvaluationError("PERSIST_FAILED", "Cannot seal the experiment.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ledger, "seal_experiment", fail_seal)
+        failed = cli.invoke(app, ["benchmark", "recover", *options])
+        assert failed.exit_code == 4
+        assert json.loads(failed.stderr)["code"] == "PERSIST_FAILED"
+        assert read_experiment(store, path.stem) == checkpoint
+        assert store.read_manifest(first.run_id).error_code == "RUN_INTERRUPTED"
+
+    recovered = cli.invoke(app, ["benchmark", "recover", *options])
+    assert recovered.exit_code == 0, recovered.exception
+    summary = json.loads(recovered.stdout)
+    assert summary["status"] == "CANCELLED"
+    assert summary["completed"] == 0
+    assert summary["incomplete"] == summary["not_started"] == 1
+    assert store.read_manifest(first.run_id).error_code == "RUN_INTERRUPTED"
+    with pytest.raises(EvaluationError, match="no committed result"):
+        store.load(first.run_id)
+    assert not (store.runs / second.run_id).exists()
+    report = compare_experiment(store, path.stem, labels, framework)
+    assert report["execution"]["completed"] == 0
+    assert report["execution"]["incomplete"] == report["execution"]["missing"] == 1
+
+
+def test_recover_experiment_after_commit_before_checkpoint(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, dataset, labels = _freeze(subset, tmp_path / "workspace", framework)
+    persist = benchmark_runner.persist_experiment
+
+    def stop_before_last_checkpoint(
+        workspace: RunWorkspace, manifest: ExperimentManifest, *, create: bool = False
+    ) -> None:
+        if all(slot.status == "COMPLETED" for slot in manifest.slots):
+            raise SimulatedProcessExit
+        persist(workspace, manifest, create=create)
+
+    monkeypatch.setattr(benchmark_runner, "persist_experiment", stop_before_last_checkpoint)
+    with pytest.raises(SimulatedProcessExit):
+        asyncio.run(run_benchmark(dataset, framework, EvaluationConfig(), store, repeats=1))
+
+    (path,) = (store.root / "experiments").glob("*.json")
+    checkpoint = read_experiment(store, path.stem)
+    first, second = checkpoint.slots
+    assert (first.status, second.status) == ("COMPLETED", "PLANNED")
+    committed = store.load(second.run_id)
+    artifact = store.runs / second.run_id / "result.json"
+    original = artifact.read_bytes()
+    changed = json.loads(original)
+    changed["score"]["display"] = "invented"
+    artifact.write_bytes(canonical_bytes(changed))
+    with pytest.raises(EvaluationError, match="failed commit verification"):
+        recover_experiment(store, path.stem)
+    assert read_experiment(store, path.stem) == checkpoint
+    artifact.write_bytes(original)
+
+    recovered = recover_experiment(store, path.stem)
+    assert recovered.status == "FINISHED"
+    assert [slot.run_id for slot in recovered.slots] == [first.run_id, second.run_id]
+    assert store.load(second.run_id) == committed
+    assert recover_experiment(store, path.stem) == recovered
+    report = compare_experiment(store, path.stem, labels, framework)
+    assert report["execution"]["planned"] == report["execution"]["completed"] == 2

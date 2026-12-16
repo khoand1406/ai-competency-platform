@@ -5,7 +5,15 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from platform_core.domain.models.rating import Applicability
-from platform_core.task.models import Array, Digest, NonBlank, OpaqueId, Origin, Role, TaskModel
+from platform_core.modules.task.models import (
+    Array,
+    Digest,
+    NonBlank,
+    OpaqueId,
+    Origin,
+    Role,
+    TaskModel,
+)
 
 type MatrixHint = Literal["R", "C", "—"]
 type Actor = Literal["USER", "ASSISTANT", "TOOL", "SYSTEM", "UNKNOWN"]

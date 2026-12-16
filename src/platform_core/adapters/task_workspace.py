@@ -9,11 +9,11 @@ from typing import Literal
 from filelock import FileLock
 from pydantic import Field, ValidationError
 
-from platform_core.privacy.sanitize import sanitize_text
+from platform_core.modules.privacy.sanitize import sanitize_text
+from platform_core.modules.task.errors import TaskError
+from platform_core.modules.task.models import AliasMap, Approval, Digest, TaskModel, TaskSnapshot
+from platform_core.modules.task.prepare import canonical_bytes, digest, snapshot_digest
 from platform_core.strict_json import StrictJsonError, parse_json
-from platform_core.task.errors import TaskError
-from platform_core.task.models import AliasMap, Approval, Digest, TaskModel, TaskSnapshot
-from platform_core.task.prepare import canonical_bytes, digest, snapshot_digest
 
 MAX_ARTIFACT_BYTES = 16 * 1024 * 1024
 MAX_REVISIONS = 10_000

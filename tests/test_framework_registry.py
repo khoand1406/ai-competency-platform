@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from platform_core.cli import app
-from platform_core.framework.registry import FrameworkError, load_framework
+from platform_core.modules.framework.registry import FrameworkError, load_framework
 
 BUNDLE = Path(__file__).resolve().parents[1] / "docs" / "description" / "v1"
 
