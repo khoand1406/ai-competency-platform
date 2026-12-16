@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from platform_core.modules.benchmark.models import DEFAULT_MAX_EXPERIMENT_TOKENS
 from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
 
 
@@ -23,6 +24,7 @@ class CliSettings(BaseSettings):
     dataset_id: str = "seacf-regression"
     dataset_version: str = "1.0.0"
     benchmark_repeats: int = Field(default=3, ge=1, le=50)
+    benchmark_max_experiment_tokens: int = Field(default=DEFAULT_MAX_EXPERIMENT_TOKENS, ge=1)
     benchmark_format: Literal["json", "csv", "markdown", "md"] = "json"
     benchmark_scripts: Path | None = None
     export_format: Literal["json", "jsonl", "csv", "markdown", "md"] = "json"

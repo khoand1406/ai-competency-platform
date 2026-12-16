@@ -23,7 +23,11 @@ from platform_core.modules.benchmark.metrics import (
     ordinal_metrics,
     percentiles,
 )
-from platform_core.modules.benchmark.models import BenchmarkSlot, ExperimentManifest
+from platform_core.modules.benchmark.models import (
+    BenchmarkProtocol,
+    BenchmarkSlot,
+    ExperimentManifest,
+)
 from platform_core.modules.benchmark.protocol_lock import lock_protocol
 from platform_core.modules.benchmark.runner import run_benchmark
 from platform_core.modules.benchmark.scripts import BenchmarkFake, ScriptBook
@@ -319,14 +323,29 @@ def test_protocol_drift_is_rejected_before_experiment_creation(
     assert not list(store.runs.iterdir())
 
 
-def test_compare_legacy_experiment_without_protocol(
-    subset: Path, tmp_path: Path, framework: FrameworkSnapshot
+@pytest.mark.parametrize("had_protocol", [False, True])
+def test_compare_legacy_experiment_without_budget(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, had_protocol: bool
 ) -> None:
     store, dataset, baseline = _freeze(subset, tmp_path / "workspace", framework)
+    historical = None
+    fingerprint = "a" * 64
+    if had_protocol:
+        locked = lock_protocol(dataset, baseline, framework, EvaluationConfig(), store, repeats=1)
+        old_lock = locked.model_dump(
+            mode="json", exclude={"protocol_hash", "max_experiment_tokens"}
+        )
+        old_lock["schema_version"] = "1.0.0"
+        historical = BenchmarkProtocol.model_validate(
+            {**old_lock, "protocol_hash": digest(old_lock)}
+        )
+        fingerprint = historical.execution.config_fingerprint
     experiment = ExperimentManifest(
+        schema_version="1.1.0" if had_protocol else "1.0.0",
         experiment_id=uuid4().hex,
         dataset=dataset,
-        config_fingerprint="a" * 64,
+        config_fingerprint=fingerprint,
+        protocol=historical,
         repeats=1,
         started_at="2026-01-01T00:00:00Z",
         ended_at="2026-01-01T00:00:01Z",
@@ -336,12 +355,63 @@ def test_compare_legacy_experiment_without_protocol(
             for task in dataset.tasks
         ),
     )
-    payload = experiment.model_dump(mode="json", exclude={"protocol", "seal"})
+    payload = experiment.model_dump(mode="json", exclude={"seal", "reserved_tokens", "stop_reason"})
+    if had_protocol:
+        payload["protocol"].pop("max_experiment_tokens")
+    else:
+        payload.pop("protocol")
     path = experiment_path(store, experiment.experiment_id, create=True)
     path.write_bytes(canonical_bytes({**payload, "seal": digest(payload)}))
     report = compare_experiment(store, experiment.experiment_id, baseline, framework)
-    assert report["protocol_hash"] is None
+    assert report["protocol_hash"] == experiment.protocol_hash
+    assert report["max_experiment_tokens"] is None
     assert report["execution"]["planned"] == report["execution"]["missing"] == 2
+
+
+def test_experiment_budget_counts_retries_and_stops_remaining_replicates(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, dataset, baseline = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig(retry_base_seconds=0)
+
+    def create(_context: EvaluationContext, _replicate: int) -> LLMClient:
+        return FakeClient({"S01": [ProviderFailure("PROVIDER_RATE_LIMIT")]})
+
+    monkeypatch.setattr(benchmark_runner, "_case_factory", lambda _cases: create)
+    initial = lock_protocol(dataset, baseline, framework, config, store, repeats=1)
+    measured = asyncio.run(
+        run_benchmark(dataset, framework, config, store, protocol=initial, repeats=1)
+    )
+    first_run = store.read_manifest(measured.slots[0].run_id)
+    first_reservation = sum(attempt.reserved_tokens for attempt in first_run.attempts)
+    assert (
+        sum(
+            attempt.stage == "S01" and attempt.reserved_tokens > 0 for attempt in first_run.attempts
+        )
+        == 2
+    )
+
+    capped = lock_protocol(
+        dataset,
+        baseline,
+        framework,
+        config,
+        store,
+        repeats=2,
+        max_experiment_tokens=first_reservation,
+    )
+    result = asyncio.run(
+        run_benchmark(dataset, framework, config, store, protocol=capped, repeats=2)
+    )
+    assert result.status == "STOPPED"
+    assert result.reserved_tokens == first_reservation
+    assert result.stop_reason == "EXPERIMENT_BUDGET_EXCEEDED"
+    assert [slot.status for slot in result.slots] == ["COMPLETED", "FAILED", "PLANNED", "PLANNED"]
+    blocked = store.read_manifest(result.slots[1].run_id)
+    assert all(not attempt.reserved_tokens for attempt in blocked.attempts)
+    report = compare_experiment(store, result.experiment_id, baseline, framework)
+    assert report["reserved_tokens"] == report["max_experiment_tokens"] == first_reservation
+    assert report["execution"]["planned"] == 4 and report["execution"]["completed"] == 1
 
 
 def test_cli_uses_env_defaults_and_explicit_overrides(
@@ -353,6 +423,7 @@ def test_cli_uses_env_defaults_and_explicit_overrides(
         f"SEACF_FRAMEWORK_PATH={FRAMEWORK.as_posix()}\n"
         "SEACF_DATASET_ID=dotenv-dataset\n"
         "SEACF_BENCHMARK_REPEATS=2\n"
+        "SEACF_BENCHMARK_MAX_EXPERIMENT_TOKENS=30000000\n"
         "SEACF_EVALUATION_MAX_ATTEMPTS=2\n",
         encoding="utf-8",
     )
@@ -390,6 +461,7 @@ def test_cli_uses_env_defaults_and_explicit_overrides(
     assert run.exit_code == 0, run.output
     info = json.loads(run.stdout)
     assert info["completed"] == 2
+    assert info["max_experiment_tokens"] == 30_000_000
     store = RunWorkspace(tmp_path / "process-workspace")
     experiment = read_experiment(store, info["experiment_id"])
     assert store.read_manifest(experiment.slots[0].run_id).config.max_attempts == 2
@@ -459,6 +531,8 @@ def test_cancelled_benchmark_preserves_unstarted_slots(
             checkpoint = read_experiment(observer, path.stem)
             assert checkpoint.status == "RUNNING"
             assert checkpoint.protocol_hash == protocol.protocol_hash
+            attempt = observer.read_manifest(checkpoint.slots[0].run_id).attempts[-1]
+            assert attempt.status == "STARTED" and attempt.reserved_tokens > 0
             with pytest.raises(EvaluationError) as active:
                 recover_experiment(observer, path.stem)
             assert active.value.code == "EXPERIMENT_ACTIVE"
@@ -476,6 +550,10 @@ def test_cancelled_benchmark_preserves_unstarted_slots(
         experiment = recover_experiment(store, experiment.experiment_id)
         assert experiment.slots[0].error_code == "RUN_INTERRUPTED"
     assert experiment.status == "CANCELLED"
+    active_run = store.read_manifest(experiment.slots[0].run_id)
+    assert experiment.reserved_tokens == sum(
+        attempt.reserved_tokens for attempt in active_run.attempts
+    )
     report = compare_experiment(store, experiment.experiment_id, labels, framework)
     assert report["execution"]["cancelled"] == (0 if cancel_write_fails else 1)
     assert report["execution"]["failed"] == (1 if cancel_write_fails else 0)
@@ -603,3 +681,8 @@ def test_recover_experiment_after_commit_before_checkpoint(
     assert recover_experiment(store, path.stem) == recovered
     report = compare_experiment(store, path.stem, labels, framework)
     assert report["execution"]["planned"] == report["execution"]["completed"] == 2
+    assert recovered.reserved_tokens == sum(
+        attempt.reserved_tokens
+        for slot in recovered.slots
+        for attempt in store.read_manifest(slot.run_id).attempts
+    )

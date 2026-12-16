@@ -2,7 +2,11 @@
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.modules.benchmark.metrics import METRICS_VERSION
-from platform_core.modules.benchmark.models import BenchmarkProtocol, ProtocolInputs
+from platform_core.modules.benchmark.models import (
+    DEFAULT_MAX_EXPERIMENT_TOKENS,
+    BenchmarkProtocol,
+    ProtocolInputs,
+)
 from platform_core.modules.benchmark.scripts import ScriptBook, ScriptCase
 from platform_core.modules.datasets.freeze import validate_assertions
 from platform_core.modules.datasets.loader import resolve_task, validate_manifest
@@ -22,9 +26,10 @@ def baseline_digest(baseline: AssertionSet) -> str:
 
 
 def validate_protocol(protocol: BenchmarkProtocol) -> None:
-    if protocol.protocol_hash != digest(
-        protocol.model_dump(mode="json", exclude={"protocol_hash"})
-    ):
+    excluded = {"protocol_hash"}
+    if protocol.schema_version == "1.0.0":
+        excluded.add("max_experiment_tokens")
+    if protocol.protocol_hash != digest(protocol.model_dump(mode="json", exclude=excluded)):
         raise EvaluationError("PROTOCOL_MISMATCH", "Benchmark protocol checksum does not match.")
 
 
@@ -84,13 +89,19 @@ def lock_protocol(
     *,
     repeats: int = 3,
     scripts: ScriptBook | None = None,
+    max_experiment_tokens: int = DEFAULT_MAX_EXPERIMENT_TOKENS,
 ) -> BenchmarkProtocol:
+    if type(max_experiment_tokens) is not int or max_experiment_tokens < 1:
+        raise EvaluationError(
+            "CONFIG_INVALID", "The experiment token cap must be a positive integer."
+        )
     inputs, _, _ = prepare_benchmark(dataset, framework, config, store, repeats, scripts)
     validate_assertions(baseline, dataset, framework)
     payload = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "execution": inputs.model_dump(mode="json"),
         "baseline_hash": baseline_digest(baseline),
         "metrics_version": METRICS_VERSION,
+        "max_experiment_tokens": max_experiment_tokens,
     }
     return BenchmarkProtocol.model_validate({**payload, "protocol_hash": digest(payload)})

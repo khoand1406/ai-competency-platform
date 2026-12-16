@@ -289,6 +289,7 @@ class RunWorkspace:
             or current.pin != manifest.pin
             or current.task_key != manifest.task_key
             or current.benchmark != manifest.benchmark
+            or current.privacy_approval_id != manifest.privacy_approval_id
         ):
             raise EvaluationError(
                 "PERSIST_FAILED", "Run cannot be modified after its terminal state."
@@ -311,7 +312,16 @@ class RunWorkspace:
                     raise EvaluationError(
                         "PERSIST_FAILED", "Completed runs must cross the commit boundary."
                     )
-                _write(self._running(manifest) / _MANIFEST_FILE_NAME, manifest)
+                directory = self._running(manifest)
+                last = manifest.attempts[-1] if manifest.attempts else None
+                if (
+                    not manifest.synthetic
+                    and last is not None
+                    and last.status == "STARTED"
+                    and last.reserved_tokens > 0
+                ):
+                    self._check_approval(manifest)
+                _write(directory / _MANIFEST_FILE_NAME, manifest)
         except (TaskError, OSError) as error:
             raise _blocked(error) from None
 

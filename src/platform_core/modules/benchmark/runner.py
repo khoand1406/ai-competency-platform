@@ -17,6 +17,7 @@ from platform_core.modules.benchmark.models import (
     BenchmarkProtocol,
     BenchmarkSlot,
     ExperimentManifest,
+    experiment_stop_reason,
 )
 from platform_core.modules.benchmark.protocol_lock import (
     prepare_benchmark,
@@ -24,13 +25,14 @@ from platform_core.modules.benchmark.protocol_lock import (
     validate_protocol,
 )
 from platform_core.modules.benchmark.scripts import BenchmarkFake, ScriptBook, ScriptCase
+from platform_core.modules.datasets.loader import resolve_task
 from platform_core.modules.datasets.models import DatasetManifest
 from platform_core.modules.evaluation.errors import EvaluationError
 from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
 from platform_core.modules.evaluation.evaluation_context import EvaluationContext
 from platform_core.modules.evaluation.orchestration import EvaluationOrchestrator
 from platform_core.modules.evaluation.run_records import BenchmarkIdentity
-from platform_core.modules.evaluation.run_session import utc_now
+from platform_core.modules.evaluation.run_session import ExperimentBudget, utc_now
 from platform_core.modules.framework.registry import FrameworkSnapshot
 from platform_core.modules.llm.fake import FakeClient
 from platform_core.modules.llm.port import LLMClient
@@ -59,6 +61,8 @@ async def run_benchmark(
 ) -> ExperimentManifest:
     validate_protocol(protocol)
     validate_metrics_version(protocol)
+    if protocol.schema_version != "1.1.0" or protocol.max_experiment_tokens is None:
+        raise EvaluationError("CONFIG_INVALID", "Lock a new protocol with an experiment token cap.")
     inputs, contexts, cases = prepare_benchmark(dataset, framework, config, store, repeats, scripts)
     if inputs != protocol.execution:
         changed = [
@@ -71,7 +75,7 @@ async def run_benchmark(
             f"Execution differs from the locked protocol for {', '.join(changed)}.",
         )
     manifest = ExperimentManifest(
-        schema_version="1.1.0",
+        schema_version="1.2.0",
         experiment_id=uuid4().hex,
         dataset=dataset,
         config_fingerprint=inputs.config_fingerprint,
@@ -84,10 +88,18 @@ async def run_benchmark(
             for i in range(1, repeats + 1)
         ),
         protocol=protocol,
+        reserved_tokens=0,
     )
     with experiment_writer(store, manifest.experiment_id, create=True):
         persist_experiment(store, manifest, create=True)
-        return await _execute_slots(store, manifest, contexts, config, _case_factory(cases))
+        return await _execute_slots(
+            store,
+            manifest,
+            contexts,
+            config,
+            _case_factory(cases),
+            ExperimentBudget(protocol.max_experiment_tokens),
+        )
 
 
 async def _execute_slots(
@@ -96,11 +108,14 @@ async def _execute_slots(
     contexts: dict[str, EvaluationContext],
     config: EvaluationConfig,
     factory: Callable[[EvaluationContext, int], LLMClient],
+    budget: ExperimentBudget,
 ) -> ExperimentManifest:
     slots = list(manifest.slots)
+    refs = {ref.task_revision_id: ref for ref in manifest.dataset.tasks}
     for index, slot in enumerate(slots):
-        context = contexts[slot.task_revision_id]
         try:
+            ref = refs[slot.task_revision_id]
+            context = resolve_task(ref, store.tasks, contexts[slot.task_revision_id].framework)
             client = factory(context, slot.replicate)
             result = await EvaluationOrchestrator(config, client, store).evaluate(
                 context,
@@ -112,6 +127,7 @@ async def _execute_slots(
                     script_hash=manifest.script_hash,
                     protocol_hash=manifest.protocol_hash,
                 ),
+                experiment_budget=budget,
             )
             slots[index] = slot.model_copy(
                 update={"status": result.status, "error_code": result.error_code}
@@ -125,13 +141,29 @@ async def _execute_slots(
                         update={"status": cancelled.status, "error_code": cancelled.error_code}
                     )
                     seal_experiment(
-                        store, manifest.model_copy(update={"slots": tuple(slots)}), "CANCELLED"
+                        store,
+                        manifest.model_copy(
+                            update={
+                                "slots": tuple(slots),
+                                "reserved_tokens": budget.reserved_tokens,
+                            }
+                        ),
+                        "CANCELLED",
                     )
             raise
         except (TaskError, EvaluationError) as error:
             if error.code in {"PERSIST_FAILED", "RUN_ACTIVE"}:
                 raise
             slots[index] = slot.model_copy(update={"status": "FAILED", "error_code": error.code})
-        manifest = manifest.model_copy(update={"slots": tuple(slots)})
+        manifest = manifest.model_copy(
+            update={
+                "slots": tuple(slots),
+                "reserved_tokens": budget.reserved_tokens,
+            }
+        )
+        if (reason := experiment_stop_reason(slots[index].error_code)) is not None:
+            return seal_experiment(
+                store, manifest.model_copy(update={"stop_reason": reason}), "STOPPED"
+            )
         persist_experiment(store, manifest)
     return seal_experiment(store, manifest, "FINISHED")

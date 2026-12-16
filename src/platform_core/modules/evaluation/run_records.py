@@ -37,7 +37,7 @@ class Attempt(TaskModel):
     retryable: bool = False
     input_tokens: int | None = None
     output_tokens: int | None = None
-    reserved_tokens: int = 0
+    reserved_tokens: Annotated[int, Field(ge=0)] = 0
     latency_ms: int | None = None
     provider_request_id: OpaqueId | None = None
     model_reported: OpaqueId | None = None

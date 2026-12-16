@@ -40,7 +40,7 @@ from platform_core.modules.evaluation.run_records import (
     RunStore,
     terminal_manifest,
 )
-from platform_core.modules.evaluation.run_session import RunSession, utc_now
+from platform_core.modules.evaluation.run_session import ExperimentBudget, RunSession, utc_now
 from platform_core.modules.evaluation.stage_validation import (
     coach,
     evidence_projection,
@@ -312,6 +312,7 @@ class EvaluationOrchestrator:
         *,
         run_id: str | None = None,
         benchmark: BenchmarkIdentity | None = None,
+        experiment_budget: ExperimentBudget | None = None,
     ) -> RunManifest:
         task, framework = context.task, context.framework
         pin = pin_run(run_id or uuid4().hex, task, framework, self.config_fingerprint(context))
@@ -342,7 +343,7 @@ class EvaluationOrchestrator:
             benchmark=benchmark,
             started_at=utc_now(),
         )
-        run = RunSession(self.config, self.client, self.store, manifest)
+        run = RunSession(self.config, self.client, self.store, manifest, experiment_budget)
         try:
             with self.store.writer(pin.run_id):
                 return await self._execute_run(run, context)

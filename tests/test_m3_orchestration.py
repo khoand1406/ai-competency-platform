@@ -19,7 +19,7 @@ from platform_core.modules.framework.registry import load_framework
 from platform_core.modules.ingest.task_input import load_input
 from platform_core.modules.llm.fake import FakeClient, Script
 from platform_core.modules.llm.port import ProviderFailure, StageRequest, StageResponse
-from platform_core.modules.task.models import CanonicalTaskInput
+from platform_core.modules.task.models import Approval, CanonicalTaskInput, TaskSnapshot
 from platform_core.modules.task.prepare import canonical_bytes, digest, prepare_task
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -518,6 +518,50 @@ def test_budget_and_approval_block_before_provider_call(
         FakeClient({"S01": [unexpected]}),
     )
     assert blocked.status == "FAILED" and blocked.error_code == "APPROVAL_REQUIRED"
+
+
+def test_replacing_approval_between_provider_calls_blocks_following_stage(
+    offline: tuple[RunWorkspace, EvaluationContext],
+) -> None:
+    store, sample = offline
+    data = load_input(FIXTURE, "reg-001").model_dump(mode="json")
+    data["conversation"].update(synthetic=False, conversation_id="personal-fixture")
+    data["task"].update(
+        synthetic=False, conversation_id="personal-fixture", task_id="fake-personal"
+    )
+    original, original_aliases = prepare_task(CanonicalTaskInput.model_validate(data))
+    store.tasks.save(original, original_aliases)
+    data["task"]["goal"] = "Review the revised requirements."
+    revised, revised_aliases = prepare_task(CanonicalTaskInput.model_validate(data))
+    store.tasks.save(revised, revised_aliases)
+
+    def approve(snapshot: TaskSnapshot) -> Approval:
+        return store.tasks.review(
+            task_id="fake-personal",
+            revision_id=snapshot.task_revision_id,
+            snapshot_hash=snapshot.snapshot_hash,
+            reviewer_id="reviewer",
+            reason="Reviewed the preview.",
+            approve=True,
+            confirm_scope=True,
+        )
+
+    approval = approve(original)
+
+    async def replace_approval(request: StageRequest) -> StageResponse:
+        approve(revised)
+        return await FakeClient().generate(request)
+
+    async def unexpected(_request: StageRequest) -> StageResponse:
+        pytest.fail("Provider must not receive a task with a superseded approval.")
+
+    run = _evaluate(
+        (store, EvaluationContext(original, original_aliases, sample.framework, approval)),
+        FakeClient({"S01": [replace_approval], "S02": [unexpected]}),
+    )
+    assert run.status == "INCOMPLETE" and run.error_code == "APPROVAL_REQUIRED"
+    assert [attempt.stage for attempt in run.attempts if attempt.reserved_tokens] == ["S01"]
+    assert not (store.runs / run.pin.run_id / "result.json").exists()
 
 
 @pytest.mark.parametrize("stage", ["S01", "S07"])

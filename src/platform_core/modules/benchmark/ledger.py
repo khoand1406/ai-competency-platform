@@ -10,7 +10,11 @@ from filelock import FileLock, Timeout
 
 from platform_core.adapters.run_workspace import RunWorkspace
 from platform_core.adapters.task_workspace import _read, _safe_path, _write
-from platform_core.modules.benchmark.models import BenchmarkSlot, ExperimentManifest
+from platform_core.modules.benchmark.models import (
+    BenchmarkSlot,
+    ExperimentManifest,
+    experiment_stop_reason,
+)
 from platform_core.modules.benchmark.protocol_lock import validate_protocol
 from platform_core.modules.datasets.loader import dataset_digest
 from platform_core.modules.datasets.models import FrozenTaskRef
@@ -24,10 +28,16 @@ _EXPERIMENT_ID = re.compile(r"[0-9a-f]{32}")
 
 
 def plan_digest(manifest: ExperimentManifest) -> str:
-    excluded = {"seal"}
-    if manifest.protocol is None:
-        excluded.add("protocol")  # Preserve seals written before protocol locking.
-    return digest(manifest.model_dump(mode="json", exclude=excluded))
+    payload = manifest.model_dump(mode="json", exclude={"seal"})
+    # Previous schemas were sealed before the budget fields existed.
+    if manifest.schema_version != "1.2.0":
+        payload.pop("reserved_tokens")
+        payload.pop("stop_reason")
+        if manifest.protocol is None:
+            payload.pop("protocol")
+        else:
+            payload["protocol"].pop("max_experiment_tokens")
+    return digest(payload)
 
 
 def experiment_path(store: RunWorkspace, experiment_id: str, *, create: bool = False) -> Path:
@@ -83,7 +93,9 @@ def persist_experiment(
 
 
 def seal_experiment(
-    store: RunWorkspace, manifest: ExperimentManifest, status: Literal["FINISHED", "CANCELLED"]
+    store: RunWorkspace,
+    manifest: ExperimentManifest,
+    status: Literal["FINISHED", "CANCELLED", "STOPPED"],
 ) -> ExperimentManifest:
     final = manifest.model_copy(update={"status": status, "ended_at": utc_now()})
     final = final.model_copy(update={"seal": plan_digest(final)})
@@ -206,22 +218,40 @@ def recover_experiment(store: RunWorkspace, experiment_id: str) -> ExperimentMan
         # Verify all bindings and completed commits before closing interrupted runs.
         slots = list(manifest.slots)
         interrupted: list[tuple[int, RunManifest]] = []
+        reserved_tokens = manifest.reserved_tokens
+        reason = None
         for index, slot in enumerate(manifest.slots):
             run = _recovery_run(store, manifest, slot, refs[slot.task_revision_id])
             if run is None:
                 continue
+            if reserved_tokens is not None and slot.status == "PLANNED":
+                reserved_tokens += sum(attempt.reserved_tokens for attempt in run.attempts)
+                reason = experiment_stop_reason(run.error_code) or reason
             if run.status == "RUNNING":
                 interrupted.append((index, run))
             else:
                 slots[index] = slot.model_copy(
                     update={"status": run.status, "error_code": run.error_code}
                 )
+        limit = manifest.max_experiment_tokens
+        if reserved_tokens is not None and limit is not None and reserved_tokens > limit:
+            raise EvaluationError("PERSIST_FAILED", "Recovered reservations exceed the locked cap.")
         for index, expected in interrupted:
             run = store.recover(expected.pin.run_id, expected=expected)
             slots[index] = slots[index].model_copy(
                 update={"status": run.status, "error_code": run.error_code}
             )
-        status: Literal["FINISHED", "CANCELLED"] = (
-            "CANCELLED" if any(slot.status == "PLANNED" for slot in slots) else "FINISHED"
+        final = manifest.model_copy(
+            update={
+                "slots": tuple(slots),
+                "reserved_tokens": reserved_tokens,
+                "stop_reason": reason,
+            }
         )
-        return seal_experiment(store, manifest.model_copy(update={"slots": tuple(slots)}), status)
+        if reason is not None:
+            return seal_experiment(store, final, "STOPPED")
+        return seal_experiment(
+            store,
+            final,
+            "CANCELLED" if any(slot.status == "PLANNED" for slot in slots) else "FINISHED",
+        )

@@ -165,6 +165,9 @@ def _echo_experiment(experiment: ExperimentManifest) -> None:
                 "not_started": counts["PLANNED"] if experiment.status != "RUNNING" else None,
                 "pending": counts["PLANNED"] if experiment.status == "RUNNING" else 0,
                 "config_fingerprint": experiment.config_fingerprint,
+                "max_experiment_tokens": experiment.max_experiment_tokens,
+                "reserved_tokens": experiment.reserved_tokens,
+                "stop_reason": experiment.stop_reason,
             }
         )
     )
@@ -176,6 +179,10 @@ def benchmark_lock_command(
     baseline: Annotated[Path, typer.Option()],
     output: Annotated[Path, typer.Option()],
     repeats: BenchmarkRepeatsOption,
+    max_experiment_tokens: Annotated[
+        int,
+        typer.Option(min=1, default_factory=lambda: _settings().benchmark_max_experiment_tokens),
+    ],
     scripts: BenchmarkScriptsOption,
     config: EvaluationConfigOption,
     framework_path: FrameworkOption,
@@ -194,9 +201,17 @@ def benchmark_lock_command(
             RunWorkspace(workspace),
             repeats=repeats,
             scripts=read_contract(scripts, ScriptBook) if scripts is not None else None,
+            max_experiment_tokens=max_experiment_tokens,
         )
         write_new(output, protocol.model_dump(mode="json"))
-        typer.echo(json.dumps({"protocol_hash": protocol.protocol_hash}))
+        typer.echo(
+            json.dumps(
+                {
+                    "protocol_hash": protocol.protocol_hash,
+                    "max_experiment_tokens": protocol.max_experiment_tokens,
+                }
+            )
+        )
     except TaskError as error:
         raise _task_error(error) from None
     except FrameworkError as error:
@@ -236,6 +251,10 @@ def benchmark_run_command(
         _echo_experiment(experiment)
         if experiment.status == "CANCELLED":
             raise typer.Exit(code=5)
+        if experiment.status == "STOPPED":
+            raise typer.Exit(
+                code=4 if experiment.stop_reason == "EXPERIMENT_BUDGET_EXCEEDED" else 3
+            )
     except TaskError as error:
         raise _task_error(error) from None
     except FrameworkError as error:

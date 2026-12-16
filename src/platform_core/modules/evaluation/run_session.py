@@ -5,6 +5,7 @@ import random
 import re
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
 from time import monotonic
@@ -47,14 +48,32 @@ def utc_now() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
+@dataclass(slots=True)
+class ExperimentBudget:
+    max_tokens: int
+    reserved_tokens: int = 0
+
+    def require_room(self, tokens: int) -> None:
+        if self.reserved_tokens + tokens > self.max_tokens:
+            raise EvaluationError(
+                "EXPERIMENT_BUDGET_EXCEEDED", "Experiment token reservation limit exceeded."
+            )
+
+
 class RunSession:
     def __init__(
-        self, config: EvaluationConfig, client: LLMClient, store: RunStore, manifest: RunManifest
+        self,
+        config: EvaluationConfig,
+        client: LLMClient,
+        store: RunStore,
+        manifest: RunManifest,
+        experiment_budget: ExperimentBudget | None = None,
     ):
         self.config = config
         self.client = client
         self.store = store
         self.manifest = manifest
+        self.experiment_budget = experiment_budget
         self.deadline = monotonic() + config.run_timeout
         self.reserved = 0
         self.closed = False
@@ -66,14 +85,20 @@ class RunSession:
             raise EvaluationError("TIMEOUT", "Offline run deadline exceeded.")
         return remaining
 
-    def start_attempt(self, stage: Stage, index: int, input_hash: str) -> int:
+    def start_attempt(
+        self, stage: Stage, index: int, input_hash: str, *, reserved_tokens: int = 0
+    ) -> int:
         row = Attempt(
-            stage=stage, index=index, status="STARTED", input_hash=input_hash, started_at=utc_now()
+            stage=stage,
+            index=index,
+            status="STARTED",
+            input_hash=input_hash,
+            started_at=utc_now(),
+            reserved_tokens=reserved_tokens,
         )
-        self.manifest = self.manifest.model_copy(
-            update={"attempts": (*self.manifest.attempts, row)}
-        )
-        self.store.update(self.manifest)
+        manifest = self.manifest.model_copy(update={"attempts": (*self.manifest.attempts, row)})
+        self.store.update(manifest)
+        self.manifest = manifest
         return len(self.manifest.attempts) - 1
 
     def finish_attempt(self, position: int, **values: Any) -> None:
@@ -185,7 +210,6 @@ class RunSession:
             raise EvaluationError("CONTEXT_LIMIT", "Stage input exceeds its configured limit.")
         if self.reserved + reserved > self.config.max_run_tokens:
             raise EvaluationError("BUDGET_EXCEEDED", "Run token reservation limit exceeded.")
-        self.reserved += reserved
         input_hash = digest(payload)
         request_timeout = min(remaining, self.config.request_timeout)
         request = StageRequest(
@@ -296,10 +320,15 @@ class RunSession:
             request, reserved, estimated, input_hash = self._prepare_request(
                 stage, system, schema, inputs, index, remaining
             )
-            position = self.start_attempt(stage, index, input_hash)
+            if self.experiment_budget is not None:
+                self.experiment_budget.require_room(reserved)
+            position = self.start_attempt(stage, index, input_hash, reserved_tokens=reserved)
+            self.reserved += reserved
+            if self.experiment_budget is not None:
+                self.experiment_budget.reserved_tokens += reserved
             started = monotonic()
             retry_after: float | None = None
-            meta: dict[str, Any] = {"reserved_tokens": reserved}
+            meta: dict[str, Any] = {}
             try:
                 response = await self._generate(request)
                 self.remaining()
