@@ -52,12 +52,11 @@ def utc_now() -> str:
 class ExperimentBudget:
     max_tokens: int
     reserved_tokens: int = 0
+    usage_overage_tokens: int = 0
 
     def require_room(self, tokens: int) -> None:
-        if self.reserved_tokens + tokens > self.max_tokens:
-            raise EvaluationError(
-                "EXPERIMENT_BUDGET_EXCEEDED", "Experiment token reservation limit exceeded."
-            )
+        if self.reserved_tokens + self.usage_overage_tokens + tokens > self.max_tokens:
+            raise EvaluationError("EXPERIMENT_BUDGET_EXCEEDED", "Experiment token limit exceeded.")
 
 
 class RunSession:
@@ -182,12 +181,25 @@ class RunSession:
         cls._validate_provider_identity(response)
         cls._validate_request_id(response, request)
         cls._validate_usage(response)
-        cls._validate_output_limit(response, request)
         return {
             **values,
             "input_tokens": response.input_tokens,
             "output_tokens": response.output_tokens,
         }
+
+    def _account_usage(
+        self, response: StageResponse, request: StageRequest, estimated: int, meta: dict[str, Any]
+    ) -> None:
+        overage = max(0, (response.input_tokens or 0) - estimated) + max(
+            0, (response.output_tokens or 0) - request.max_output_tokens
+        )
+        meta["usage_overage_tokens"] = overage
+        self.reserved += overage
+        if self.experiment_budget is not None:
+            self.experiment_budget.usage_overage_tokens += overage
+            self.experiment_budget.require_room(0)
+        if self.reserved > self.config.max_run_tokens:
+            raise EvaluationError("BUDGET_EXCEEDED", "Actual provider usage exceeds the run limit.")
 
     def _prepare_request(
         self,
@@ -237,12 +249,17 @@ class RunSession:
         meta: dict[str, Any],
     ) -> tuple[Wire, T, dict[str, Any]]:
         meta.update(self._metadata(response, request))
-        if response.input_tokens is not None and response.input_tokens > estimated:
-            self.reserved += response.input_tokens - estimated
-            if self.reserved > self.config.max_run_tokens:
-                raise EvaluationError(
-                    "BUDGET_EXCEEDED", "Actual provider usage exceeds the run limit."
-                )
+        self._account_usage(response, request, estimated, meta)
+        benchmark = self.manifest.benchmark
+        if (
+            benchmark is not None
+            and benchmark.expected_model_revision is not None
+            and response.model_revision != benchmark.expected_model_revision
+        ):
+            raise EvaluationError(
+                "MODEL_REVISION_MISMATCH", "Response model revision differs from the protocol."
+            )
+        self._validate_output_limit(response, request)
         if response.finish_reason != "stop":
             raise EvaluationError("OUTPUT_SCHEMA_INVALID", "Provider output was not complete.")
         try:

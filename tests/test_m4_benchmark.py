@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -39,10 +40,11 @@ from platform_core.modules.evaluation.evaluation_config import EvaluationConfig
 from platform_core.modules.evaluation.evaluation_context import EvaluationContext
 from platform_core.modules.evaluation.run_records import RunManifest
 from platform_core.modules.framework.registry import FrameworkSnapshot, load_framework
+from platform_core.modules.ingest.task_input import load_input
 from platform_core.modules.llm.fake import FakeClient
 from platform_core.modules.llm.port import LLMClient, ProviderFailure, StageRequest, StageResponse
-from platform_core.modules.task.models import TaskModel
-from platform_core.modules.task.prepare import canonical_bytes, digest
+from platform_core.modules.task.models import CanonicalTaskInput, TaskModel
+from platform_core.modules.task.prepare import canonical_bytes, digest, prepare_task
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK = ROOT / "docs/description/v1"
@@ -218,7 +220,7 @@ def test_three_independent_replicates_and_comparison_isolation(
         compare_experiment(store, experiment.experiment_id, labels, framework)
 
 
-def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
+def test_cli_scripted_benchmark_passes_strict_gate(tmp_path: Path) -> None:
     runner = CliRunner()
     source = tmp_path / "one.jsonl"
     source.write_bytes(FIXTURE.read_bytes().splitlines()[0] + b"\n")
@@ -240,7 +242,7 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
     )
     assert frozen.exit_code == 0, frozen.exception
     protocol = tmp_path / "protocol.json"
-    planned = ["--dataset", str(manifest), "--repeats", "1", "--scripts", str(SCRIPTS), *options]
+    planned = ["--dataset", str(manifest), "--repeats", "3", "--scripts", str(SCRIPTS), *options]
     locked = runner.invoke(
         app, ["benchmark", "lock", "--baseline", str(labels), "--output", str(protocol), *planned]
     )
@@ -253,7 +255,7 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
     run = runner.invoke(app, ["benchmark", "run", "--protocol", str(protocol), *planned])
     assert run.exit_code == 0, run.exception
     run_info = json.loads(run.stdout)
-    assert run_info["completed"] == 1
+    assert run_info["completed"] == 3
     assert run_info["protocol_hash"] == protocol_hash
     args = [
         "benchmark",
@@ -269,9 +271,10 @@ def test_cli_freeze_run_without_baseline_and_export(tmp_path: Path) -> None:
     csv_report = csv_file.read_text()
     assert "reg-001" in csv_report and protocol_hash in csv_report
     strict = runner.invoke(app, [*args, "--require-pass", *options])
-    assert strict.exit_code == 6
+    assert strict.exit_code == 0, strict.output
     report = json.loads(strict.stdout)
-    assert report["execution"]["completed"] == 1
+    assert report["execution"]["completed"] == 3
+    assert report["criterion_assertions"] == {"pass": 9, "fail": 0, "missing": 0}
     assert report["protocol_hash"] == protocol_hash
 
     edited = json.loads(hold.read_bytes())
@@ -323,29 +326,30 @@ def test_protocol_drift_is_rejected_before_experiment_creation(
     assert not list(store.runs.iterdir())
 
 
-@pytest.mark.parametrize("had_protocol", [False, True])
-def test_compare_legacy_experiment_without_budget(
-    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, had_protocol: bool
+@pytest.mark.parametrize("schema_version", ["1.0.0", "1.1.0", "1.2.0"])
+def test_compare_legacy_experiment(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, schema_version: str
 ) -> None:
     store, dataset, baseline = _freeze(subset, tmp_path / "workspace", framework)
     historical = None
     fingerprint = "a" * 64
-    if had_protocol:
+    if schema_version != "1.0.0":
         locked = lock_protocol(dataset, baseline, framework, EvaluationConfig(), store, repeats=1)
-        old_lock = locked.model_dump(
-            mode="json", exclude={"protocol_hash", "max_experiment_tokens"}
-        )
-        old_lock["schema_version"] = "1.0.0"
+        old_lock = locked.model_dump(mode="json", exclude={"protocol_hash"})
+        old_lock["schema_version"] = "1.1.0" if schema_version == "1.2.0" else "1.0.0"
+        if schema_version == "1.1.0":
+            old_lock.pop("max_experiment_tokens")
         historical = BenchmarkProtocol.model_validate(
             {**old_lock, "protocol_hash": digest(old_lock)}
         )
         fingerprint = historical.execution.config_fingerprint
     experiment = ExperimentManifest(
-        schema_version="1.1.0" if had_protocol else "1.0.0",
+        schema_version=schema_version,
         experiment_id=uuid4().hex,
         dataset=dataset,
         config_fingerprint=fingerprint,
         protocol=historical,
+        reserved_tokens=0 if schema_version == "1.2.0" else None,
         repeats=1,
         started_at="2026-01-01T00:00:00Z",
         ended_at="2026-01-01T00:00:01Z",
@@ -355,16 +359,21 @@ def test_compare_legacy_experiment_without_budget(
             for task in dataset.tasks
         ),
     )
-    payload = experiment.model_dump(mode="json", exclude={"seal", "reserved_tokens", "stop_reason"})
-    if had_protocol:
+    payload = experiment.model_dump(mode="json", exclude={"seal", "usage_overage_tokens"})
+    if schema_version != "1.2.0":
+        payload.pop("reserved_tokens")
+        payload.pop("stop_reason")
+    if schema_version == "1.1.0":
         payload["protocol"].pop("max_experiment_tokens")
-    else:
+    elif schema_version == "1.0.0":
         payload.pop("protocol")
     path = experiment_path(store, experiment.experiment_id, create=True)
     path.write_bytes(canonical_bytes({**payload, "seal": digest(payload)}))
     report = compare_experiment(store, experiment.experiment_id, baseline, framework)
     assert report["protocol_hash"] == experiment.protocol_hash
-    assert report["max_experiment_tokens"] is None
+    assert report["max_experiment_tokens"] == experiment.max_experiment_tokens
+    assert report["usage_overage_tokens"] is None
+    assert report["accounted_tokens"] is None
     assert report["execution"]["planned"] == report["execution"]["missing"] == 2
 
 
@@ -412,6 +421,158 @@ def test_experiment_budget_counts_retries_and_stops_remaining_replicates(
     report = compare_experiment(store, result.experiment_id, baseline, framework)
     assert report["reserved_tokens"] == report["max_experiment_tokens"] == first_reservation
     assert report["execution"]["planned"] == 4 and report["execution"]["completed"] == 1
+    assert report["usage"]["output_tokens"]["unknown_attempts"] == 1
+
+
+@pytest.mark.parametrize("revision", [None, "different-fixture-revision"])
+def test_locked_model_revision_blocks_commit(
+    subset: Path,
+    tmp_path: Path,
+    framework: FrameworkSnapshot,
+    monkeypatch: pytest.MonkeyPatch,
+    revision: str | None,
+) -> None:
+    store, dataset, baseline = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig()
+    protocol = lock_protocol(dataset, baseline, framework, config, store, repeats=1)
+
+    async def drifted(request: StageRequest) -> StageResponse:
+        return replace(await FakeClient().generate(request), model_revision=revision)
+
+    monkeypatch.setattr(
+        benchmark_runner, "_case_factory", lambda _cases: lambda *_: FakeClient({"S01": [drifted]})
+    )
+    experiment = asyncio.run(
+        run_benchmark(dataset, framework, config, store, protocol=protocol, repeats=1)
+    )
+    assert experiment.status == "STOPPED" and experiment.stop_reason == "MODEL_REVISION_MISMATCH"
+    first, later = experiment.slots
+    assert first.status == "FAILED" and later.status == "PLANNED"
+    run = store.read_manifest(first.run_id)
+    assert run.attempts[-1].model_revision == revision and not run.attempts[-1].retryable
+    assert not (store.runs / first.run_id / "result.json").exists()
+
+
+def test_recovery_accounts_for_reported_usage_above_reservation(
+    subset: Path, tmp_path: Path, framework: FrameworkSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, dataset, baseline = _freeze(subset, tmp_path / "workspace", framework)
+    config = EvaluationConfig()
+    protocol = lock_protocol(
+        dataset,
+        baseline,
+        framework,
+        config,
+        store,
+        repeats=1,
+        max_experiment_tokens=1_000_000,
+    )
+
+    async def overage(request: StageRequest) -> StageResponse:
+        return replace(await FakeClient().generate(request), input_tokens=1_300_000)
+
+    def fail_seal(*_args: object) -> ExperimentManifest:
+        raise SimulatedProcessExit
+
+    monkeypatch.setattr(
+        benchmark_runner, "_case_factory", lambda _cases: lambda *_: FakeClient({"S01": [overage]})
+    )
+    monkeypatch.setattr(benchmark_runner, "seal_experiment", fail_seal)
+    with pytest.raises(SimulatedProcessExit):
+        asyncio.run(run_benchmark(dataset, framework, config, store, protocol=protocol, repeats=1))
+    (path,) = (store.root / "experiments").glob("*.json")
+    recovered = recover_experiment(store, path.stem)
+    assert recovered.status == "STOPPED" and recovered.stop_reason == "EXPERIMENT_BUDGET_EXCEEDED"
+    assert recovered.accounted_tokens == 1_300_000 + config.max_output_tokens
+    assert recovered.slots[1].status == "PLANNED"
+    report = compare_experiment(store, path.stem, baseline, framework)
+    assert report["usage"]["input_tokens"]["total_known"] == 1_300_000
+    assert report["accounted_tokens"] == recovered.accounted_tokens
+
+
+def test_cli_calibration_checks_human_labels_and_current_approval(
+    tmp_path: Path, framework: FrameworkSnapshot
+) -> None:
+    workspace = RunWorkspace(tmp_path / "workspace").tasks
+    data = load_input(FIXTURE, "reg-001").model_dump(mode="json")
+    data["conversation"].update(synthetic=False, conversation_id="offline-calibration")
+    data["task"].update(
+        synthetic=False, conversation_id="offline-calibration", task_id="fixture-personal"
+    )
+    snapshot, aliases = prepare_task(CanonicalTaskInput.model_validate(data))
+    workspace.save(snapshot, aliases)
+    workspace.review(
+        task_id="fixture-personal",
+        revision_id=snapshot.task_revision_id,
+        snapshot_hash=snapshot.snapshot_hash,
+        reviewer_id="fixture-reviewer",
+        reason="Offline preflight fixture.",
+        approve=True,
+        confirm_scope=True,
+    )
+    cli = CliRunner()
+    options = ["--workspace", str(tmp_path / "workspace"), "--framework-path", str(FRAMEWORK)]
+    dataset_path, labels_path = tmp_path / "calibration.json", tmp_path / "labels.json"
+    frozen = cli.invoke(
+        app,
+        [
+            "dataset",
+            "freeze-calibration",
+            "--revision",
+            snapshot.task_revision_id,
+            "--dataset-id",
+            "fixture-calibration",
+            "--output",
+            str(dataset_path),
+            *options,
+        ],
+    )
+    assert frozen.exit_code == 0, frozen.output
+    dataset = read_contract(dataset_path, DatasetManifest)
+    labels = {
+        "dataset_hash": dataset.dataset_hash,
+        "framework_hash": dataset.framework_hash,
+        "rubric_version": dataset.rubric_version,
+        "tasks": [
+            {
+                "task_id": "fixture-personal",
+                "task_revision_id": snapshot.task_revision_id,
+                "snapshot_hash": snapshot.snapshot_hash,
+                "reviewer_id": "fixture-reviewer",
+                "reviewer_kind": "SELF",
+                "adjudication_status": "ADJUDICATED",
+                "criteria": [
+                    {
+                        "criterion_id": key,
+                        "applicability": "UNDETERMINED",
+                        "status": "APPLICABILITY_UNDETERMINED",
+                        "rating": None,
+                        "matched_anchor": None,
+                        "rationale": "Offline label.",
+                        "limitations": "Fixture only.",
+                    }
+                    for key in framework.criteria_by_id
+                ],
+            }
+        ],
+    }
+    labels_path.write_bytes(canonical_bytes(labels))
+    args = [
+        "dataset",
+        "validate-calibration",
+        "--dataset",
+        str(dataset_path),
+        "--baseline",
+        str(labels_path),
+        *options,
+    ]
+    checked = cli.invoke(app, args)
+    assert checked.exit_code == 0, checked.output
+    assert json.loads(checked.stdout)["independent_tasks"] == 0
+    labels["tasks"][0]["criteria"][0]["supporting_message_ids"] = ["outside-task"]
+    labels_path.write_bytes(canonical_bytes(labels))
+    rejected = cli.invoke(app, args)
+    assert rejected.exit_code != 0 and json.loads(rejected.stderr)["code"] == "INVALID_REFERENCE"
 
 
 def test_cli_uses_env_defaults_and_explicit_overrides(

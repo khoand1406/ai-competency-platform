@@ -64,8 +64,10 @@ def prepare_benchmark(
     if len(cases) != len(script_cases) or not cases.keys() <= {ref.task_id for ref in refs}:
         raise EvaluationError("INPUT_INVALID", "Scripts reference unknown or duplicate tasks.")
     for case in cases.values():
-        ids = {claim.criterion_id for claim in case.claims}
-        if len(ids) != len(case.claims) or not ids <= framework.criteria_by_id.keys():
+        criteria = [item.criterion_id for item in case.claims]
+        criteria.extend(item.criterion_id for item in case.not_applicable)
+        ids = set(criteria)
+        if len(ids) != len(criteria) or not ids <= framework.criteria_by_id.keys():
             raise EvaluationError(
                 "INPUT_INVALID", "Scripts reference unknown or duplicate criteria."
             )
@@ -98,7 +100,7 @@ def lock_protocol(
     inputs, _, _ = prepare_benchmark(dataset, framework, config, store, repeats, scripts)
     validate_assertions(baseline, dataset, framework)
     payload = {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "execution": inputs.model_dump(mode="json"),
         "baseline_hash": baseline_digest(baseline),
         "metrics_version": METRICS_VERSION,

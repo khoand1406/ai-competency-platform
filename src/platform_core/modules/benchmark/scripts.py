@@ -19,9 +19,15 @@ class ScriptClaim(TaskModel):
     claim: NonBlank
 
 
+class ScriptNotApplicable(TaskModel):
+    criterion_id: OpaqueId
+    reason: NonBlank
+
+
 class ScriptCase(TaskModel):
     task_id: OpaqueId
     claims: Array[ScriptClaim]
+    not_applicable: Array[ScriptNotApplicable] = ()
 
 
 class ScriptBook(TaskModel):
@@ -35,6 +41,7 @@ class BenchmarkFake(FakeClient):
     def __init__(self, case: ScriptCase) -> None:
         super().__init__()
         self.claims = {claim.criterion_id: claim for claim in case.claims}
+        self.not_applicable = {item.criterion_id: item.reason for item in case.not_applicable}
 
     def _extract(self) -> dict[str, Any]:
         return {
@@ -56,59 +63,79 @@ class BenchmarkFake(FakeClient):
             ]
         }
 
+    def _update_s02(self, output: dict[str, Any]) -> None:
+        for row in output["decisions"]:
+            criterion = row["criterion_id"]
+            if criterion in self.not_applicable:
+                reason = self.not_applicable[criterion]
+                row.update(
+                    applicability="NOT_APPLICABLE",
+                    applicability_reason=reason,
+                    override_reason=reason,
+                )
+            elif criterion in self.claims:
+                row.update(
+                    applicability="APPLICABLE",
+                    applicability_reason="Observed scripted opportunity.",
+                    override_reason="Synthetic script supplies the opportunity judgment.",
+                )
+
+    def _update_s05(self, data: dict[str, Any], output: dict[str, Any]) -> None:
+        evidence = {row["evidence_id"]: row["criterion_id"] for row in data["evidence"]}
+        for row in output["verdicts"]:
+            cid = evidence[row["evidence_id"]]
+            row.update(
+                claim_support="SUPPORTED",
+                attribution="USER_BEHAVIOR",
+                correctness_basis="CANONICAL_CONTEXT",
+                allowed_anchor_ids=[f"{cid}-L{self.claims[cid].level}"],
+                rationale="Scripted semantic support for the quoted synthetic turn.",
+            )
+
+    def _update_s06(self, data: dict[str, Any], output: dict[str, Any]) -> None:
+        references = {item["criterion_id"]: item["evidence_id"] for item in data["evidence"]}
+        for row in output["ratings"]:
+            cid = row["criterion_id"]
+            if (
+                cid not in self.claims
+                or cid not in references
+                or cid in data["review_criteria"]
+            ):
+                continue
+            level = self.claims[cid].level
+            row.update(
+                status="ASSESSED",
+                rating=level,
+                matched_anchor=f"{cid}-L{level}",
+                evidence_ids=[references[cid]],
+                rationale=self.claims[cid].claim,
+            )
+
+    def _update_s07(self, data: dict[str, Any], output: dict[str, Any]) -> None:
+        ratings = {item["criterion_id"]: item for item in data["ratings"]}
+        for row in output["decisions"]:
+            cid = row["criterion_id"]
+            rating = ratings[cid]
+            if (
+                cid in self.claims
+                and rating["rating"] == self.claims[cid].level
+                and rating["matched_anchor"] == f"{cid}-L{self.claims[cid].level}"
+            ):
+                row.update(
+                    decision="PASS", rationale="Script checked the fixture anchor and citation."
+                )
+
     def _update(self, stage: str, data: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
         if stage == "S02":
-            for row in output["decisions"]:
-                if row["criterion_id"] in self.claims:
-                    row.update(
-                        applicability="APPLICABLE",
-                        applicability_reason="Observed scripted opportunity.",
-                        override_reason="Synthetic script supplies the opportunity judgment.",
-                    )
+            self._update_s02(output)
         elif stage == "S03":
             return self._extract()
         elif stage == "S05":
-            evidence = {row["evidence_id"]: row["criterion_id"] for row in data["evidence"]}
-            for row in output["verdicts"]:
-                cid = evidence[row["evidence_id"]]
-                row.update(
-                    claim_support="SUPPORTED",
-                    attribution="USER_BEHAVIOR",
-                    correctness_basis="CANONICAL_CONTEXT",
-                    allowed_anchor_ids=[f"{cid}-L{self.claims[cid].level}"],
-                    rationale="Scripted semantic support for the quoted synthetic turn.",
-                )
+            self._update_s05(data, output)
         elif stage == "S06":
-            references = {item["criterion_id"]: item["evidence_id"] for item in data["evidence"]}
-            for row in output["ratings"]:
-                cid = row["criterion_id"]
-                if (
-                    cid not in self.claims
-                    or cid not in references
-                    or cid in data["review_criteria"]
-                ):
-                    continue
-                level = self.claims[cid].level
-                row.update(
-                    status="ASSESSED",
-                    rating=level,
-                    matched_anchor=f"{cid}-L{level}",
-                    evidence_ids=[references[cid]],
-                    rationale=self.claims[cid].claim,
-                )
+            self._update_s06(data, output)
         elif stage == "S07":
-            ratings = {item["criterion_id"]: item for item in data["ratings"]}
-            for row in output["decisions"]:
-                cid = row["criterion_id"]
-                rating = ratings[cid]
-                if (
-                    cid in self.claims
-                    and rating["rating"] == self.claims[cid].level
-                    and rating["matched_anchor"] == f"{cid}-L{self.claims[cid].level}"
-                ):
-                    row.update(
-                        decision="PASS", rationale="Script checked the fixture anchor and citation."
-                    )
+            self._update_s07(data, output)
         return output
 
     async def generate(self, request: StageRequest) -> StageResponse:

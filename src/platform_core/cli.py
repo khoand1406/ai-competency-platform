@@ -6,7 +6,7 @@ import io
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import typer
@@ -22,7 +22,11 @@ from platform_core.modules.benchmark.protocol_lock import lock_protocol
 from platform_core.modules.benchmark.report import render_report, write_report
 from platform_core.modules.benchmark.runner import run_benchmark
 from platform_core.modules.benchmark.scripts import ScriptBook
-from platform_core.modules.datasets.freeze import freeze_regression, write_new
+from platform_core.modules.datasets.calibration import (
+    CalibrationBaseline,
+    validate_calibration_baseline,
+)
+from platform_core.modules.datasets.freeze import freeze_dataset, freeze_regression, write_new
 from platform_core.modules.datasets.loader import load_dataset, read_contract
 from platform_core.modules.datasets.models import AssertionSet
 from platform_core.modules.evaluation.errors import EvaluationError
@@ -40,6 +44,7 @@ from platform_core.modules.framework.registry import FrameworkError, load_framew
 from platform_core.modules.ingest.task_input import load_input, load_manifest_task
 from platform_core.modules.llm.fake import FakeClient
 from platform_core.modules.task.errors import TaskError
+from platform_core.modules.task.models import Approval, TaskSnapshot
 from platform_core.modules.task.prepare import digest, prepare_task
 from platform_core.strict_json import StrictJsonError, parse_json
 
@@ -48,7 +53,9 @@ framework_app = typer.Typer(no_args_is_help=True, help="Validate framework bundl
 review_app = typer.Typer(no_args_is_help=True, help="Review prepared task revisions.")
 app.add_typer(framework_app, name="framework")
 app.add_typer(review_app, name="review")
-dataset_app = typer.Typer(no_args_is_help=True, help="Freeze a synthetic regression dataset.")
+dataset_app = typer.Typer(
+    no_args_is_help=True, help="Freeze benchmark datasets and validate calibration labels."
+)
 benchmark_app = typer.Typer(
     no_args_is_help=True, help="Lock, run, recover, and compare offline benchmarks."
 )
@@ -149,6 +156,76 @@ def freeze_dataset_command(
         raise _eval_error(error) from None
 
 
+@dataset_app.command("freeze-calibration")
+def freeze_calibration_command(
+    revisions: Annotated[list[str], typer.Option("--revision")],
+    output: Annotated[Path, typer.Option()],
+    dataset_id: Annotated[str, typer.Option()],
+    version: Annotated[str, typer.Option(default_factory=lambda: _settings().dataset_version)],
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
+) -> None:
+    """Freeze explicitly selected, approved personal revisions for calibration."""
+    try:
+        framework = load_framework(framework_path)
+        tasks = TaskWorkspace(workspace)
+        snapshots: list[tuple[TaskSnapshot, Literal["CALIBRATION"]]] = []
+        approvals: dict[str, Approval] = {}
+        for revision in revisions:
+            selected = tasks.require_approved(revision).snapshot
+            record, approval = tasks.load_for_evaluation(selected.content.task.task_id, revision)
+            if approval is None:
+                raise EvaluationError(
+                    "APPROVAL_REQUIRED", "Calibration requires approved personal snapshots."
+                )
+            snapshots.append((record.snapshot, "CALIBRATION"))
+            approvals[revision] = approval
+        manifest = freeze_dataset(dataset_id, version, snapshots, framework, approvals=approvals)
+        write_new(output, manifest.model_dump(mode="json"))
+        typer.echo(
+            json.dumps({"dataset_hash": manifest.dataset_hash, "tasks": len(manifest.tasks)})
+        )
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+
+
+@dataset_app.command("validate-calibration")
+def validate_calibration_command(
+    dataset: Annotated[Path, typer.Option()],
+    baseline: Annotated[Path, typer.Option()],
+    framework_path: FrameworkOption,
+    workspace: WorkspaceOption,
+) -> None:
+    """Verify human labels and current approvals for a frozen calibration dataset."""
+    try:
+        framework = load_framework(framework_path)
+        manifest = load_dataset(dataset, framework)
+        labels = read_contract(baseline, CalibrationBaseline)
+        validate_calibration_baseline(labels, manifest, framework, TaskWorkspace(workspace))
+        typer.echo(
+            json.dumps(
+                {
+                    "dataset_hash": manifest.dataset_hash,
+                    "baseline_hash": digest(labels.model_dump(mode="json", exclude_unset=True)),
+                    "tasks": len(labels.tasks),
+                    "independent_tasks": sum(
+                        task.reviewer_kind == "INDEPENDENT" for task in labels.tasks
+                    ),
+                }
+            )
+        )
+    except TaskError as error:
+        raise _task_error(error) from None
+    except FrameworkError as error:
+        raise _eval_error(EvaluationError("CONFIG_INVALID", str(error))) from None
+    except EvaluationError as error:
+        raise _eval_error(error) from None
+
+
 def _echo_experiment(experiment: ExperimentManifest) -> None:
     counts = Counter(slot.status for slot in experiment.slots)
     typer.echo(
@@ -167,6 +244,8 @@ def _echo_experiment(experiment: ExperimentManifest) -> None:
                 "config_fingerprint": experiment.config_fingerprint,
                 "max_experiment_tokens": experiment.max_experiment_tokens,
                 "reserved_tokens": experiment.reserved_tokens,
+                "usage_overage_tokens": experiment.usage_overage_tokens,
+                "accounted_tokens": experiment.accounted_tokens,
                 "stop_reason": experiment.stop_reason,
             }
         )
@@ -253,7 +332,7 @@ def benchmark_run_command(
             raise typer.Exit(code=5)
         if experiment.status == "STOPPED":
             raise typer.Exit(
-                code=4 if experiment.stop_reason == "EXPERIMENT_BUDGET_EXCEEDED" else 3
+                code=3 if experiment.stop_reason in {"APPROVAL_REQUIRED", "PRIVACY_BLOCKED"} else 4
             )
     except TaskError as error:
         raise _task_error(error) from None

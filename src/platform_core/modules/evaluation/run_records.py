@@ -38,6 +38,7 @@ class Attempt(TaskModel):
     input_tokens: int | None = None
     output_tokens: int | None = None
     reserved_tokens: Annotated[int, Field(ge=0)] = 0
+    usage_overage_tokens: Annotated[int, Field(ge=0)] = 0
     latency_ms: int | None = None
     provider_request_id: OpaqueId | None = None
     model_reported: OpaqueId | None = None
@@ -49,6 +50,7 @@ class BenchmarkIdentity(TaskModel):
     dataset_hash: Digest
     script_hash: Digest | None = None
     protocol_hash: Digest | None = None
+    expected_model_revision: OpaqueId | None = None
     replicate: Annotated[int, Field(ge=1, le=50)]
 
 

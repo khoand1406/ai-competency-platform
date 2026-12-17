@@ -164,8 +164,15 @@ experiment. Experiment từ trước khi có protocol báo `protocol_hash: null`
 ghi lượng token dự trù trước khi gửi, gồm kích thước đầu vào ước lượng theo byte
 UTF-8 và giới hạn đầu ra. Khi lượt gọi kế tiếp vượt giới hạn, experiment chốt
 `STOPPED` với `EXPERIMENT_BUDGET_EXCEEDED` và giữ các slot còn lại trong kế hoạch.
-`status` và báo cáo JSON hiển thị `reserved_tokens`, `max_experiment_tokens` và
-`stop_reason`. Protocol cũ cần khóa lại trước khi dùng để chạy experiment mới.
+Nếu usage do provider báo cao hơn phần dự trù, phần chênh được lưu theo attempt
+và cộng vào ngân sách experiment. Nếu số đã tính vượt cap, runner dừng lượt kế
+tiếp và giữ số thực tế nhận được để audit. Phản hồi timeout có usage chưa biết
+vẫn giữ reservation. `status` và báo cáo JSON hiển thị `reserved_tokens`,
+`usage_overage_tokens`, `accounted_tokens`, `max_experiment_tokens` và `stop_reason`.
+
+Tạo protocol mới để chạy với chính sách hiện tại. Khi một phản hồi thiếu hoặc lệch
+model revision đã khóa, experiment dừng với `MODEL_REVISION_MISMATCH` trước commit.
+Experiment cũ vẫn đọc được theo phiên bản protocol đã lưu.
 
 Runner kiểm tra lại snapshot đã khóa trước từng slot. Với task cá nhân, evaluator
 kiểm tra approval hiện hành trước mỗi lần gọi provider và khi commit. Phạm vi
@@ -175,6 +182,13 @@ Mỗi cặp task và replicate có run ID riêng. Kết quả benchmark không �
 `--scripts` đọc phản hồi giả lập riêng với baseline. Script ví dụ cung cấp điểm cho
 `reg-001`, còn fake mặc định abstain ở những ca chưa có script. Các mismatch vẫn được
 báo đầy đủ và kết quả chỉ dùng để kiểm thử công cụ benchmark.
+
+Chạy cổng regression xác định cho `reg-001`. Test khóa baseline, chạy ba lượt với
+script riêng và yêu cầu comparator trả exit code `0` bằng `--require-pass`.
+
+```powershell
+uv run pytest tests/test_m4_benchmark.py::test_cli_scripted_benchmark_passes_strict_gate --no-cov
+```
 
 Sau khi tiến trình benchmark dừng đột ngột, dùng tên tệp trong `$ws/experiments`
 (bỏ đuôi `.json`) làm experiment ID.
@@ -200,6 +214,23 @@ chạy `recover`.
 không đạt hoặc thiếu dữ liệu cho assertion. Báo cáo ghi riêng run thiếu, lỗi hoặc không
 qua kiểm tra artifact. Metric cần nhãn người, số tham chiếu thô hoặc chi phí provider
 trả `null` khi không đo được. Dùng thư mục mới để freeze lại demo.
+
+### Chuẩn bị calibration cho M5
+
+Sau khi duyệt snapshot ở M1, truyền từng revision đã chọn và kiểm tra baseline
+do người review lập riêng với dataset.
+
+```powershell
+uv run seacf dataset freeze-calibration --revision $revision1 --revision $revision2 --dataset-id seacf-calibration --output calibration.json
+uv run seacf dataset validate-calibration --dataset calibration.json --baseline human-labels.json
+```
+
+Baseline `HUMAN_CALIBRATION` gắn với `dataset_hash`, `framework_hash`, `rubric_version`
+và `task_revision_id` cùng `snapshot_hash` của từng task. Mỗi task ghi reviewer,
+loại `SELF` hoặc `INDEPENDENT`, trạng thái `ADJUDICATED` và đủ nhãn cho các tiêu chí
+active. Lệnh kiểm lại approval hiện hành và tham chiếu evidence trong phạm vi task.
+Hai lệnh này chuẩn bị dữ liệu offline cho M5. Giá và giới hạn chi phí cần cấu hình
+khi đã chọn provider và model thật.
 
 ## Chạy local
 

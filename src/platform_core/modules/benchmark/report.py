@@ -61,8 +61,13 @@ def render_report(report: dict[str, Any], format_name: str) -> str:
         f"- Protocol: {report['protocol_hash'] or 'unlocked'}",
         f"- Metrics version: {report['metrics_version']}",
         *(
-            [f"- Reserved tokens: {report['reserved_tokens']}/{report['max_experiment_tokens']}"]
-            if report["max_experiment_tokens"] is not None
+            [f"- Expected model revision: {report['expected_model_revision']}"]
+            if report["expected_model_revision"]
+            else []
+        ),
+        *(
+            [f"- Accounted tokens: {report['accounted_tokens']}/{report['max_experiment_tokens']}"]
+            if report["accounted_tokens"] is not None
             else []
         ),
         *([f"- Stop reason: {report['stop_reason']}"] if report["stop_reason"] else []),

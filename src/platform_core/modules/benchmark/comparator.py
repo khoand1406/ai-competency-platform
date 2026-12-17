@@ -189,10 +189,12 @@ def _usage(runs: list[RunManifest]) -> dict[str, Any]:
         "attempt_errors": samples.attempt_errors,
         "input_tokens": {
             "known_attempts": len(samples.input_tokens),
+            "unknown_attempts": samples.provider_attempts - len(samples.input_tokens),
             "total_known": sum(samples.input_tokens) if samples.input_tokens else None,
         },
         "output_tokens": {
             "known_attempts": len(samples.output_tokens),
+            "unknown_attempts": samples.provider_attempts - len(samples.output_tokens),
             "total_known": sum(samples.output_tokens) if samples.output_tokens else None,
         },
         "cost": None,
@@ -349,6 +351,9 @@ def compare_experiment(
         "metrics_version": METRICS_VERSION,
         "max_experiment_tokens": experiment.max_experiment_tokens,
         "reserved_tokens": experiment.reserved_tokens,
+        "usage_overage_tokens": experiment.usage_overage_tokens,
+        "accounted_tokens": experiment.accounted_tokens,
+        "expected_model_revision": experiment.expected_model_revision,
         "stop_reason": experiment.stop_reason,
         "baseline_kind": baseline.kind,
         "provider": "fake",

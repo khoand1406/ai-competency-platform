@@ -3,6 +3,12 @@
   "cases": [
     {
       "task_id": "reg-001",
+      "not_applicable": [
+        {
+          "criterion_id": "AD02",
+          "reason": "The request delegates only a read-only SQL draft, with no execution or external action."
+        }
+      ],
       "claims": [
         {
           "criterion_id": "PU01",

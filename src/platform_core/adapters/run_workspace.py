@@ -433,6 +433,17 @@ class RunWorkspace:
 
         _verify_saved_stage_outputs(directory, manifest, fields)
         _verify_result_stage_hashes(artifact, latest, fields)
+        identity = manifest.benchmark
+        if (
+            identity is not None
+            and identity.expected_model_revision is not None
+            and any(
+                latest[stage].model_revision != identity.expected_model_revision for stage in fields
+            )
+        ):
+            raise EvaluationError(
+                "MODEL_REVISION_MISMATCH", "Stored stage model revision differs from the protocol."
+            )
 
     def _load(self, run_id: str) -> tuple[RunManifest, FinalArtifact]:
         directory = self._directory(run_id)

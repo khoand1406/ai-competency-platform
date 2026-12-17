@@ -30,7 +30,9 @@ _EXPERIMENT_ID = re.compile(r"[0-9a-f]{32}")
 def plan_digest(manifest: ExperimentManifest) -> str:
     payload = manifest.model_dump(mode="json", exclude={"seal"})
     # Previous schemas were sealed before the budget fields existed.
-    if manifest.schema_version != "1.2.0":
+    if manifest.schema_version != "1.3.0":
+        payload.pop("usage_overage_tokens")
+    if manifest.schema_version in {"1.0.0", "1.1.0"}:
         payload.pop("reserved_tokens")
         payload.pop("stop_reason")
         if manifest.protocol is None:
@@ -166,6 +168,7 @@ def matches_run(
         and identity.replicate == slot.replicate
         and identity.script_hash == experiment.script_hash
         and identity.protocol_hash == experiment.protocol_hash
+        and identity.expected_model_revision == experiment.expected_model_revision
         and run.pin.run_id == slot.run_id
         and run.task_id == ref.task_id
         and run.task_key == ref.task_key
@@ -206,6 +209,110 @@ def _recovery_run(
         raise EvaluationError("PERSIST_FAILED", f"Run {slot.run_id} lost its commit marker.")
     return run
 
+def _process_recovery_slot(
+    store: RunWorkspace,
+    experiment: ExperimentManifest,
+    slot: BenchmarkSlot,
+    ref: FrozenTaskRef,
+    reserved_tokens: int | None,
+    usage_overage_tokens: int | None,
+    reason: str | None,
+) -> tuple[BenchmarkSlot, RunManifest | None, int | None, int | None, str | None]:
+    run = _recovery_run(store, experiment, slot, ref)
+    if run is None:
+        return slot, None, reserved_tokens, usage_overage_tokens, reason
+    if reserved_tokens is not None and slot.status == "PLANNED":
+        reserved_tokens += sum(attempt.reserved_tokens for attempt in run.attempts)
+        if usage_overage_tokens is not None:
+            usage_overage_tokens += sum(
+                attempt.usage_overage_tokens for attempt in run.attempts
+            )
+        last_error = run.attempts[-1].error_code if run.attempts else None
+        reason = (
+            experiment_stop_reason(run.error_code)
+            or experiment_stop_reason(last_error)
+            or reason
+        )
+    if run.status == "RUNNING":
+        return slot, run, reserved_tokens, usage_overage_tokens, reason
+    updated = slot.model_copy(update={"status": run.status, "error_code": run.error_code})
+    return updated, None, reserved_tokens, usage_overage_tokens, reason
+
+
+def _recover_slots(
+    store: RunWorkspace, manifest: ExperimentManifest
+) -> tuple[list[BenchmarkSlot], list[tuple[int, RunManifest]], int | None, int | None, str | None]:
+    refs = {ref.task_revision_id: ref for ref in manifest.dataset.tasks}
+    slots = list(manifest.slots)
+    interrupted: list[tuple[int, RunManifest]] = []
+    reserved_tokens = manifest.reserved_tokens
+    usage_overage_tokens = manifest.usage_overage_tokens
+    reason = None
+    for index, slot in enumerate(manifest.slots):
+        updated, run, reserved_tokens, usage_overage_tokens, reason = _process_recovery_slot(
+            store,
+            manifest,
+            slot,
+            refs[slot.task_revision_id],
+            reserved_tokens,
+            usage_overage_tokens,
+            reason,
+        )
+        slots[index] = updated
+        if run is not None:
+            interrupted.append((index, run))
+    return slots, interrupted, reserved_tokens, usage_overage_tokens, reason
+
+
+def _validate_recovered_budget(
+    manifest: ExperimentManifest,
+    reserved_tokens: int | None,
+    usage_overage_tokens: int | None,
+    reason: str | None,
+) -> str | None:
+    limit = manifest.max_experiment_tokens
+    if reserved_tokens is not None and limit is not None:
+        if reserved_tokens > limit:
+            raise EvaluationError("PERSIST_FAILED", "Recovered reservations exceed the locked cap.")
+        if reserved_tokens + (usage_overage_tokens or 0) > limit:
+            return "EXPERIMENT_BUDGET_EXCEEDED"
+    return reason
+
+
+def _recover_interrupted_runs(
+    store: RunWorkspace,
+    slots: list[BenchmarkSlot],
+    interrupted: list[tuple[int, RunManifest]],
+) -> None:
+    for index, expected in interrupted:
+        run = store.recover(expected.pin.run_id, expected=expected)
+        slots[index] = slots[index].model_copy(
+            update={"status": run.status, "error_code": run.error_code}
+        )
+
+
+def _seal_recovered_experiment(
+    store: RunWorkspace,
+    manifest: ExperimentManifest,
+    slots: list[BenchmarkSlot],
+    reserved_tokens: int | None,
+    usage_overage_tokens: int | None,
+    reason: str | None,
+) -> ExperimentManifest:
+    final = manifest.model_copy(
+        update={
+            "slots": tuple(slots),
+            "reserved_tokens": reserved_tokens,
+            "usage_overage_tokens": usage_overage_tokens,
+            "stop_reason": reason,
+        }
+    )
+    if reason is not None:
+        return seal_experiment(store, final, "STOPPED")
+    if any(slot.status == "PLANNED" for slot in slots):
+        return seal_experiment(store, final, "CANCELLED")
+    return seal_experiment(store, final, "FINISHED")
+
 
 def recover_experiment(store: RunWorkspace, experiment_id: str) -> ExperimentManifest:
     """Reconcile a stopped experiment with its durable M3 runs and seal the ledger."""
@@ -214,44 +321,18 @@ def recover_experiment(store: RunWorkspace, experiment_id: str) -> ExperimentMan
         if manifest.status != "RUNNING":
             return manifest
 
-        refs = {ref.task_revision_id: ref for ref in manifest.dataset.tasks}
-        # Verify all bindings and completed commits before closing interrupted runs.
-        slots = list(manifest.slots)
-        interrupted: list[tuple[int, RunManifest]] = []
-        reserved_tokens = manifest.reserved_tokens
-        reason = None
-        for index, slot in enumerate(manifest.slots):
-            run = _recovery_run(store, manifest, slot, refs[slot.task_revision_id])
-            if run is None:
-                continue
-            if reserved_tokens is not None and slot.status == "PLANNED":
-                reserved_tokens += sum(attempt.reserved_tokens for attempt in run.attempts)
-                reason = experiment_stop_reason(run.error_code) or reason
-            if run.status == "RUNNING":
-                interrupted.append((index, run))
-            else:
-                slots[index] = slot.model_copy(
-                    update={"status": run.status, "error_code": run.error_code}
-                )
-        limit = manifest.max_experiment_tokens
-        if reserved_tokens is not None and limit is not None and reserved_tokens > limit:
-            raise EvaluationError("PERSIST_FAILED", "Recovered reservations exceed the locked cap.")
-        for index, expected in interrupted:
-            run = store.recover(expected.pin.run_id, expected=expected)
-            slots[index] = slots[index].model_copy(
-                update={"status": run.status, "error_code": run.error_code}
-            )
-        final = manifest.model_copy(
-            update={
-                "slots": tuple(slots),
-                "reserved_tokens": reserved_tokens,
-                "stop_reason": reason,
-            }
+        slots, interrupted, reserved_tokens, usage_overage_tokens, reason = _recover_slots(
+            store, manifest
         )
-        if reason is not None:
-            return seal_experiment(store, final, "STOPPED")
-        return seal_experiment(
+        reason = _validate_recovered_budget(
+            manifest, reserved_tokens, usage_overage_tokens, reason
+        )
+        _recover_interrupted_runs(store, slots, interrupted)
+        return _seal_recovered_experiment(
             store,
-            final,
-            "CANCELLED" if any(slot.status == "PLANNED" for slot in slots) else "FINISHED",
+            manifest,
+            slots,
+            reserved_tokens,
+            usage_overage_tokens,
+            reason,
         )

@@ -61,8 +61,10 @@ async def run_benchmark(
 ) -> ExperimentManifest:
     validate_protocol(protocol)
     validate_metrics_version(protocol)
-    if protocol.schema_version != "1.1.0" or protocol.max_experiment_tokens is None:
-        raise EvaluationError("CONFIG_INVALID", "Lock a new protocol with an experiment token cap.")
+    if protocol.schema_version != "1.2.0" or protocol.max_experiment_tokens is None:
+        raise EvaluationError(
+            "CONFIG_INVALID", "Lock a new protocol for the current execution policy."
+        )
     inputs, contexts, cases = prepare_benchmark(dataset, framework, config, store, repeats, scripts)
     if inputs != protocol.execution:
         changed = [
@@ -75,7 +77,7 @@ async def run_benchmark(
             f"Execution differs from the locked protocol for {', '.join(changed)}.",
         )
     manifest = ExperimentManifest(
-        schema_version="1.2.0",
+        schema_version="1.3.0",
         experiment_id=uuid4().hex,
         dataset=dataset,
         config_fingerprint=inputs.config_fingerprint,
@@ -89,6 +91,7 @@ async def run_benchmark(
         ),
         protocol=protocol,
         reserved_tokens=0,
+        usage_overage_tokens=0,
     )
     with experiment_writer(store, manifest.experiment_id, create=True):
         persist_experiment(store, manifest, create=True)
@@ -100,6 +103,37 @@ async def run_benchmark(
             _case_factory(cases),
             ExperimentBudget(protocol.max_experiment_tokens),
         )
+
+
+def _checkpoint_cancelled_slot(
+    store: RunWorkspace,
+    manifest: ExperimentManifest,
+    slot: BenchmarkSlot,
+    slots: list[BenchmarkSlot],
+    index: int,
+    budget: ExperimentBudget,
+) -> None:
+    with suppress(EvaluationError):
+        cancelled = store.read_manifest(slot.run_id)
+        if cancelled.status != "CANCELLED":
+            return
+        slots[index] = slot.model_copy(
+            update={"status": cancelled.status, "error_code": cancelled.error_code}
+        )
+        checkpoint = manifest.model_copy(
+            update={
+                "slots": tuple(slots),
+                "reserved_tokens": budget.reserved_tokens,
+                "usage_overage_tokens": budget.usage_overage_tokens,
+            }
+        )
+        if budget.reserved_tokens + budget.usage_overage_tokens > budget.max_tokens:
+            stopped = checkpoint.model_copy(
+                update={"stop_reason": "EXPERIMENT_BUDGET_EXCEEDED"}
+            )
+            seal_experiment(store, stopped, "STOPPED")
+        else:
+            seal_experiment(store, checkpoint, "CANCELLED")
 
 
 async def _execute_slots(
@@ -126,6 +160,7 @@ async def _execute_slots(
                     replicate=slot.replicate,
                     script_hash=manifest.script_hash,
                     protocol_hash=manifest.protocol_hash,
+                    expected_model_revision=manifest.expected_model_revision,
                 ),
                 experiment_budget=budget,
             )
@@ -134,22 +169,7 @@ async def _execute_slots(
             )
         except asyncio.CancelledError:
             # Leave a recoverable checkpoint if M3 could not record the cancellation.
-            with suppress(EvaluationError):
-                cancelled = store.read_manifest(slot.run_id)
-                if cancelled.status == "CANCELLED":
-                    slots[index] = slot.model_copy(
-                        update={"status": cancelled.status, "error_code": cancelled.error_code}
-                    )
-                    seal_experiment(
-                        store,
-                        manifest.model_copy(
-                            update={
-                                "slots": tuple(slots),
-                                "reserved_tokens": budget.reserved_tokens,
-                            }
-                        ),
-                        "CANCELLED",
-                    )
+            _checkpoint_cancelled_slot(store, manifest, slot, slots, index, budget)
             raise
         except (TaskError, EvaluationError) as error:
             if error.code in {"PERSIST_FAILED", "RUN_ACTIVE"}:
@@ -159,6 +179,7 @@ async def _execute_slots(
             update={
                 "slots": tuple(slots),
                 "reserved_tokens": budget.reserved_tokens,
+                "usage_overage_tokens": budget.usage_overage_tokens,
             }
         )
         if (reason := experiment_stop_reason(slots[index].error_code)) is not None:
